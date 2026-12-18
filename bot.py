@@ -34,6 +34,14 @@ CUSTOMER_SERVICE_TEXT = (
     "下单/充值遇到问题，请把订单号或充值单号发给客服。"
 )
 
+# 下单提醒（客户下单确认时展示）
+ORDER_REMINDER = (
+    "⚠️ 下单提醒\n"
+    "如发现举报快递，代理不能解决，取消合作\n\n"
+    "各位老板一定要提醒客户，拆箱时录制一镜到底完整拆箱视频！漏发！错发！需提供完整一镜到底拆箱视频！\n"
+    "正品无售后 ⚠️不支持拦截，介意勿下"
+)
+
 # 4. USDT 充值设置
 USDT_NETWORK = "TRC20（波场）"
 USDT_ADDRESS = "TAHsA7jRc7NvN3Bx5zUYAwDDMW88888888"
@@ -1717,27 +1725,157 @@ async def delqr_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"✅ 已恢复【{cat}】默认二维码。")
 
 
+# ---------- 实时库存图片 ----------
+_STOCK_FONT_CANDIDATES = [
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "stock_font.otf"),
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+
+def _stock_font(size):
+    """加载中文字体（优先使用随代码上传的 stock_font.otf）。"""
+    from PIL import ImageFont
+    for path in _STOCK_FONT_CANDIDATES:
+        try:
+            if path.lower().endswith(".ttc"):
+                return ImageFont.truetype(path, size, index=2)
+            return ImageFont.truetype(path, size)
+        except Exception:
+            continue
+    return ImageFont.load_default()
+
+
+def render_stock_image(cat, items, synced=""):
+    """把某个仓库的实时库存画成一张 PNG 图片，返回 BytesIO。"""
+    from PIL import Image, ImageDraw
+
+    W = 1000
+    PAD = 44
+    ROW_H = 64
+    TOP_H = 128
+    FOOT_H = 96
+    n = max(1, len(items))
+    H = TOP_H + n * ROW_H + FOOT_H
+    img = Image.new("RGB", (W, H), "#F4F7FB")
+    d = ImageDraw.Draw(img)
+
+    f_title = _stock_font(48)
+    f_sub = _stock_font(27)
+    f_name = _stock_font(34)
+    f_state = _stock_font(28)
+    f_foot = _stock_font(25)
+
+    ok_n = sum(1 for p in items if p["stock"] > 0)
+    out_n = len(items) - ok_n
+
+    # 顶部标题栏（仅标题，无副标题）
+    d.rectangle([0, 0, W, TOP_H], fill="#1F4E79")
+    d.rectangle([0, TOP_H - 8, W, TOP_H], fill="#3B82C4")
+    d.text((PAD, 34), f"{cat} · 实时库存", font=f_title, fill="#FFFFFF")
+
+    # 商品列表
+    y = TOP_H
+    for i, p in enumerate(items):
+        bg = "#FFFFFF" if i % 2 == 0 else "#EDF2F8"
+        d.rectangle([PAD - 12, y + 4, W - PAD + 12, y + ROW_H - 4], fill=bg)
+        stock = p.get("stock", 0)
+        if stock <= 0:
+            dot, pill_bg, pill_fg, label = "#D93025", "#FDE8E6", "#B3261E", "缺货"
+        else:
+            dot, pill_bg, pill_fg, label = "#188038", "#E2F3E7", "#126B2E", "有货"
+
+        cy = y + ROW_H // 2
+        d.ellipse([PAD + 4, cy - 8, PAD + 20, cy + 8], fill=dot)
+
+        spec = (p.get("spec") or "").strip()
+        name = (p.get("name") or "").strip()
+        text = f"{name}  {spec}" if spec and spec not in name else name
+        # 名字过长时截断，避免压到右侧状态标签
+        max_name_w = W - PAD * 2 - 200
+        while len(text) > 1 and d.textlength(text, font=f_name) > max_name_w:
+            text = text[:-2] + "…"
+        d.text((PAD + 38, y + 15), text, font=f_name, fill="#1F2937")
+
+        # 右侧状态胶囊
+        tw = d.textlength(label, font=f_state)
+        pw = int(tw + 36)
+        px2 = W - PAD
+        px1 = px2 - pw
+        d.rounded_rectangle([px1, cy - 22, px2, cy + 22], radius=22, fill=pill_bg)
+        d.text((px1 + (pw - tw) / 2, cy - 17), label, font=f_state, fill=pill_fg)
+        y += ROW_H
+
+    # 底部说明
+    d.rectangle([0, H - FOOT_H, W, H], fill="#E7EEF6")
+    d.text((PAD, H - FOOT_H + 16),
+           "数据同步自频道每日更新" + (f" · 最近同步 {synced}" if synced else ""),
+           font=f_foot, fill="#4B5563")
+    d.text((PAD, H - FOOT_H + 52), "点击「立即下单」开始选购", font=f_foot, fill="#1F4E79")
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    buf.seek(0)
+    buf.name = "stock.png"
+    return buf
+
+
+def stock_warehouse_menu():
+    cats = list(_group_products(get_products(active_only=True)).keys())
+    buttons, row = [], []
+    for cat in cats:
+        row.append(InlineKeyboardButton(cat, callback_data=f"stk_{cat}"))
+        if len(row) == 2:
+            buttons.append(row)
+            row = []
+    if row:
+        buttons.append(row)
+    return InlineKeyboardMarkup(buttons)
+
+
 async def show_stock(update: Update):
+    """点「实时库存」：先选仓库，再发该仓库的库存图片。"""
     products = get_products(active_only=True)
     if not products:
-        await update.message.reply_text("暂时没有商品库存信息。", reply_markup=main_menu())
+        await msg(update).reply_text("暂时没有商品库存信息。", reply_markup=main_menu())
         return
-    synced = get_meta("stock_synced_at")
-    in_n = sum(1 for p in products if p["stock"] > 0)
-    out_n = len(products) - in_n
-    lines = ["📦 实时库存（同步自频道每日更新）"]
-    lines.append(f"🕒 最近同步：{synced}" if synced else "🕒 频道更新库存后自动刷新")
-    lines.append(f"共 {len(products)} 种：有货 {in_n} 种，缺货 {out_n} 种")
-    lines.append("")
-    for cat, items in _group_products(products).items():
-        ok_n = sum(1 for x in items if x["stock"] > 0)
-        lines.append(f"【{cat}】有货 {ok_n}/{len(items)}")
-        for p in items:
-            state = "✅ 有货" if p["stock"] > 0 else "❌ 缺货"
-            lines.append(f"{p['name']} — {state}")
-        lines.append("")
-    lines.append("点击「🛒 立即下单」开始选购。")
-    await reply_long(update, "\n".join(lines), markup=main_menu())
+    cats = list(_group_products(products).keys())
+    await msg(update).reply_text(
+        f"📦 请选择仓库查看实时库存图片（共 {len(cats)} 个仓库）：",
+        reply_markup=stock_warehouse_menu(),
+    )
+
+
+async def stock_warehouse_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    data = q.data or ""
+    if not data.startswith("stk_"):
+        return
+    cat = data[4:]
+    products = get_products(active_only=True)
+    items = [p for p in products if p["category"] == cat]
+    chat_id = q.message.chat_id
+    if not items:
+        await context.bot.send_message(chat_id, f"【{cat}】暂无商品库存信息。", reply_markup=main_menu())
+        return
+    synced = get_meta("stock_synced_at") or ""
+    try:
+        photo = render_stock_image(cat, items, synced)
+    except Exception as exc:
+        logger.exception("生成库存图片失败: %s", exc)
+        await context.bot.send_message(chat_id, "库存图片生成失败，请稍后再试或联系客服。", reply_markup=main_menu())
+        return
+    ok_n = sum(1 for p in items if p["stock"] > 0)
+    caption = (
+        f"📦 【{cat}】实时库存\n"
+        f"共 {len(items)} 种 · 有货 {ok_n} · 缺货 {len(items) - ok_n}\n"
+        + (f"最近同步：{synced}\n" if synced else "")
+        + "点击「🛒 立即下单」开始选购。"
+    )
+    await context.bot.send_photo(chat_id, photo=photo, caption=caption, reply_markup=main_menu())
 
 
 # ============================================================
@@ -1904,7 +2042,8 @@ async def order_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"数量：{o['qty']} 件\n"
         f"合计：{total:.2f} RMB\n"
         f"当前余额：{bal:.2f} RMB\n"
-        f"收货信息：{shipping}\n"
+        f"收货信息：{shipping}\n\n"
+        f"{ORDER_REMINDER}\n"
     )
     if bal + 1e-9 < total:
         kb = InlineKeyboardMarkup([[
@@ -1948,7 +2087,8 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uname = update.effective_user.username or update.effective_user.first_name
     await q.edit_message_text(
         f"✅ 下单成功！订单号 #{oid}\n合计 {o['total']:.2f} RMB 已从余额扣除。\n"
-        "我们会尽快为你发货，订单状态可联系客服查询。"
+        "我们会尽快为你发货，订单状态可联系客服查询。\n\n"
+        + ORDER_REMINDER
     )
     await notify_user(
         context, uid,
@@ -2179,6 +2319,7 @@ def _quick_summary(p, qty, shipping, flavor=""):
         f"单价：{p['price']:.2f} RMB\n"
         f"合计：{total:.2f} RMB\n"
         f"收货信息：\n{shipping}\n\n"
+        f"{ORDER_REMINDER}\n\n"
         "确认无误请点击「✅ 确认下单」。"
     ), total
 
@@ -2329,7 +2470,8 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"✅ 下单成功！订单号 #{oid}\n"
             f"商品：{p['name']} x {qo['qty']}{('｜口味：' + flavor) if flavor else ''}\n"
             f"合计 {total:.2f} RMB 已从余额扣除。\n"
-            "我们会尽快为你发货，订单状态可联系客服查询。"
+            "我们会尽快为你发货，订单状态可联系客服查询。\n\n"
+            + ORDER_REMINDER
         )
         uname = update.effective_user.username or update.effective_user.first_name
         await notify_admins(
@@ -2799,6 +2941,8 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(admin_callback, pattern=r"^adm_"))
     # 客人选仓库查价格（wh_ 前缀），独立于会话，放在会话前面
     app.add_handler(CallbackQueryHandler(price_warehouse_callback, pattern=r"^wh_"))
+    # 客人选仓库看实时库存图片（stk_ 前缀）
+    app.add_handler(CallbackQueryHandler(stock_warehouse_callback, pattern=r"^stk_"))
     # 快捷下单按钮（确认/取消/选候选）
     app.add_handler(CallbackQueryHandler(quick_order_cb, pattern=r"^qo_"))
     # 查件二维码：按仓库显示二维码
