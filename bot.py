@@ -857,7 +857,7 @@ def place_order(user_id, pid, qty, shipping, flavor=""):
         if p["stock"] < qty:
             return False, f"库存不足，当前仅剩 {p['stock']} 件"
         if u["balance"] + 1e-9 < total:
-            return False, f"余额不足：需 {total:.2f} USDT，当前 {u['balance']:.2f} USDT"
+            return False, f"余额不足：需 {total:.2f} RMB，当前 {u['balance']:.2f} RMB"
         c.execute("UPDATE users SET balance=balance-? WHERE user_id=?", (total, user_id))
         c.execute("UPDATE products SET stock=stock-? WHERE id=?", (qty, pid))
         items = [{
@@ -910,7 +910,7 @@ def update_order(oid, status=None, tracking_no=None):
             for item in json.loads(o["items"]):
                 c.execute("UPDATE products SET stock=stock+? WHERE id=?", (item["qty"], item["id"]))
             c.execute("UPDATE orders SET status='cancelled' WHERE id=?", (oid,))
-            return True, f"订单 #{oid} 已取消，{o['total']:.2f} USDT 已退回余额，库存已恢复"
+            return True, f"订单 #{oid} 已取消，{o['total']:.2f} RMB 已退回余额，库存已恢复"
 
         if status == "shipped" and o["status"] != "shipped":
             tno = tracking_no if tracking_no is not None else o["tracking_no"]
@@ -1105,7 +1105,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     bal = get_balance(u.id)
     text = (
         f"你好，{u.first_name}！欢迎光临。\n\n"
-        f"当前余额：{bal:.2f} USDT\n\n"
+        f"当前余额：{bal:.2f} RMB\n\n"
         "请选择下方功能："
     )
     await update.message.reply_text(text, reply_markup=main_menu())
@@ -1139,7 +1139,7 @@ async def balance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ensure_user(update.effective_user.id, update.effective_user.username or "")
     bal = get_balance(update.effective_user.id)
     await update.message.reply_text(
-        f"你的余额：{bal:.2f} USDT", reply_markup=main_menu()
+        f"你的余额：{bal:.2f} RMB", reply_markup=main_menu()
     )
 
 
@@ -1156,7 +1156,7 @@ async def myorders_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         lines.append(
             f"#{o['id']} [{STATE_CN.get(o['status'], o['status'])}] "
-            f"{o['total']:.2f} USDT · {o['created_at']}\n"
+            f"{o['total']:.2f} RMB · {o['created_at']}\n"
             f"  {items}\n"
             f"  收货：{o['shipping']}"
         )
@@ -1453,8 +1453,8 @@ async def price_warehouse_callback(update: Update, context: ContextTypes.DEFAULT
             for p in items:
                 spec = f" | {p['spec']}" if p["spec"] else ""
                 out = "（缺货）" if p["stock"] <= 0 else ""
-                lines.append(f"#{p['id']} {p['name']}{spec}{out}")
-                lines.append(f"   单价：{p['price']:.2f} USDT")
+                lines.append(f"{p['name']}{spec}{out}")
+                lines.append(f"   单价：{p['price']:.2f} RMB")
             lines.append("")
         lines.append("点击「🛒 立即下单」开始选购。")
         try:
@@ -1476,8 +1476,8 @@ async def price_warehouse_callback(update: Update, context: ContextTypes.DEFAULT
     for p in items:
         spec = f" | {p['spec']}" if p["spec"] else ""
         out = "（缺货）" if p["stock"] <= 0 else ""
-        lines.append(f"#{p['id']} {p['name']}{spec}{out}")
-        lines.append(f"   单价：{p['price']:.2f} USDT")
+        lines.append(f"{p['name']}{spec}{out}")
+        lines.append(f"   单价：{p['price']:.2f} RMB")
     lines.append("")
     lines.append("点击「🛒 立即下单」开始选购。")
     text = "\n".join(lines)
@@ -1734,7 +1734,7 @@ async def show_stock(update: Update):
         lines.append(f"【{cat}】有货 {ok_n}/{len(items)}")
         for p in items:
             state = "✅ 有货" if p["stock"] > 0 else "❌ 缺货"
-            lines.append(f"#{p['id']} {p['name']} — {state}")
+            lines.append(f"{p['name']} — {state}")
         lines.append("")
     lines.append("点击「🛒 立即下单」开始选购。")
     await reply_long(update, "\n".join(lines), markup=main_menu())
@@ -1828,14 +1828,14 @@ async def order_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["order"] = {}
     buttons = [
         [InlineKeyboardButton(
-            f"#{p['id']} {p['name']}（{p['price']:.2f} USDT）",
+            f"{p['name']}（{p['price']:.2f} RMB）",
             callback_data=f"ord_sel:{p['id']}",
         )]
         for p in products
     ]
     buttons.append([InlineKeyboardButton("❌ 取消", callback_data="ord_cancel")])
     await msg(update).reply_text(
-        f"当前余额：{get_balance(update.effective_user.id):.2f} USDT\n\n请选择商品：",
+        f"当前余额：{get_balance(update.effective_user.id):.2f} RMB\n\n请选择商品：",
         reply_markup=InlineKeyboardMarkup(buttons),
     )
     return ORDER_PRODUCT
@@ -1857,7 +1857,7 @@ async def order_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["order"]["product"] = p
     await q.edit_message_text(
         f"已选择：{p['name']} | {p['spec']}\n"
-        f"单价：{p['price']:.2f} USDT，库存 {p['stock']} 件。\n\n"
+        f"单价：{p['price']:.2f} RMB，库存 {p['stock']} 件。\n\n"
         "请输入购买数量（数字）："
     )
     return ORDER_QTY
@@ -1902,8 +1902,8 @@ async def order_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📋 订单确认\n\n"
         f"商品：{p['name']} | {p['spec']}\n"
         f"数量：{o['qty']} 件\n"
-        f"合计：{total:.2f} USDT\n"
-        f"当前余额：{bal:.2f} USDT\n"
+        f"合计：{total:.2f} RMB\n"
+        f"当前余额：{bal:.2f} RMB\n"
         f"收货信息：{shipping}\n"
     )
     if bal + 1e-9 < total:
@@ -1912,7 +1912,7 @@ async def order_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("❌ 取消", callback_data="ord_cancel"),
         ]])
         await update.message.reply_text(
-            summary + f"\n⚠️ 余额不足，还差 {total - bal:.2f} USDT，请先充值。",
+            summary + f"\n⚠️ 余额不足，还差 {total - bal:.2f} RMB，请先充值。",
             reply_markup=kb,
         )
     else:
@@ -1947,19 +1947,19 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
     oid = result
     uname = update.effective_user.username or update.effective_user.first_name
     await q.edit_message_text(
-        f"✅ 下单成功！订单号 #{oid}\n合计 {o['total']:.2f} USDT 已从余额扣除。\n"
+        f"✅ 下单成功！订单号 #{oid}\n合计 {o['total']:.2f} RMB 已从余额扣除。\n"
         "我们会尽快为你发货，订单状态可联系客服查询。"
     )
     await notify_user(
         context, uid,
         f"✅ 订单 #{oid} 已提交成功！\n商品：{o['product']['name']} x {o['qty']}\n"
-        f"合计：{o['total']:.2f} USDT\n收货信息：{o['shipping']}",
+        f"合计：{o['total']:.2f} RMB\n收货信息：{o['shipping']}",
     )
     await notify_admins(
         context,
         f"🛒 新订单 #{oid}\n用户：{uname}（{uid}）\n"
         f"商品：{o['product']['name']} x {o['qty']}\n"
-        f"合计：{o['total']:.2f} USDT\n收货信息：{o['shipping']}\n"
+        f"合计：{o['total']:.2f} RMB\n收货信息：{o['shipping']}\n"
         f"处理：/ship {oid} 单号（发货）或回复此消息用面板操作",
     )
     spec = f" {o['product'].get('spec')}" if o['product'].get("spec") else ""
@@ -1969,7 +1969,7 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"👤 客户：{uname}（{uid}）\n"
         f"📦 商品：{o['product'].get('category', '')}｜{o['product']['name']}{spec}\n"
         f"🔢 数量：{o['qty']} 件\n"
-        f"💰 合计：{o['total']:.2f} USDT（已从余额扣除）\n"
+        f"💰 合计：{o['total']:.2f} RMB（已从余额扣除）\n"
         f"📍 收货信息：\n{o['shipping']}\n"
         f"🕒 下单时间：{now_cn()}\n"
         f"🚚 发货后标记：/ship {oid} 快递单号",
@@ -2173,11 +2173,11 @@ def _quick_summary(p, qty, shipping, flavor=""):
     flavor_line = f"口味：{flavor}\n" if flavor else ""
     return (
         "📋 订单确认\n\n"
-        f"商品：#{p['id']} {p['name']}{spec}（{p['category']}）\n"
+        f"商品：{p['name']}{spec}（{p['category']}）\n"
         f"{flavor_line}"
         f"数量：{qty} 件\n"
-        f"单价：{p['price']:.2f} USDT\n"
-        f"合计：{total:.2f} USDT\n"
+        f"单价：{p['price']:.2f} RMB\n"
+        f"合计：{total:.2f} RMB\n"
         f"收货信息：\n{shipping}\n\n"
         "确认无误请点击「✅ 确认下单」。"
     ), total
@@ -2185,7 +2185,7 @@ def _quick_summary(p, qty, shipping, flavor=""):
 
 def _prod_short(p):
     spec = f" | {p['spec']}" if p.get("spec") else ""
-    return f"#{p['id']} {p['name']}{spec}（{p['category']}）"
+    return f"{p['name']}{spec}（{p['category']}）"
 
 
 async def quick_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -2238,7 +2238,7 @@ async def quick_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> boo
         if bal + 1e-9 < total:
             await update.message.reply_text(
                 text_out.split("\n\n确认无误")[0]
-                + f"\n\n⚠️ 余额不足，还差 {total - bal:.2f} USDT，请先点击「💵 充值」。",
+                + f"\n\n⚠️ 余额不足，还差 {total - bal:.2f} RMB，请先点击「💵 充值」。",
                 reply_markup=main_menu(),
             )
             return True
@@ -2261,7 +2261,7 @@ async def quick_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> boo
     btns = []
     for p in hits[:10]:
         btns.append([InlineKeyboardButton(
-            f"{_prod_short(p)} {p['price']:.2f}U",
+            f"{_prod_short(p)} {p['price']:.2f} RMB",
             callback_data=f"qo_pick:{p['id']}",
         )])
     btns.append([InlineKeyboardButton("❌ 取消", callback_data="qo_cancel")])
@@ -2305,7 +2305,7 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if bal + 1e-9 < total:
             await q.edit_message_text(
                 text_out.split("\n\n确认无误")[0]
-                + f"\n\n⚠️ 余额不足，还差 {total - bal:.2f} USDT，请先点击「💵 充值」。"
+                + f"\n\n⚠️ 余额不足，还差 {total - bal:.2f} RMB，请先点击「💵 充值」。"
             )
             return
         kb = InlineKeyboardMarkup([[
@@ -2328,7 +2328,7 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(
             f"✅ 下单成功！订单号 #{oid}\n"
             f"商品：{p['name']} x {qo['qty']}{('｜口味：' + flavor) if flavor else ''}\n"
-            f"合计 {total:.2f} USDT 已从余额扣除。\n"
+            f"合计 {total:.2f} RMB 已从余额扣除。\n"
             "我们会尽快为你发货，订单状态可联系客服查询。"
         )
         uname = update.effective_user.username or update.effective_user.first_name
@@ -2336,7 +2336,7 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context,
             f"🛒 新订单 #{oid}（快捷下单）\n用户：{uname}（{uid}）\n"
             f"商品：{p['name']} x {qo['qty']}{flavor_line}\n"
-            f"合计：{total:.2f} USDT\n收货信息：{qo['shipping']}\n"
+            f"合计：{total:.2f} RMB\n收货信息：{qo['shipping']}\n"
             f"处理：/ship {oid} 单号（发货）",
         )
         spec = f" {p.get('spec')}" if p.get("spec") else ""
@@ -2346,7 +2346,7 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"👤 客户：{uname}（{uid}）\n"
             f"📦 商品：{p.get('category', '')}｜{p['name']}{spec}{flavor_line}\n"
             f"🔢 数量：{qo['qty']} 件\n"
-            f"💰 合计：{total:.2f} USDT（已从余额扣除）\n"
+            f"💰 合计：{total:.2f} RMB（已从余额扣除）\n"
             f"📍 收货信息：\n{qo['shipping']}\n"
             f"🕒 下单时间：{now_cn()}\n"
             f"🚚 发货后标记：/ship {oid} 快递单号",
@@ -2440,7 +2440,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for o in orders:
             cn = STATE_CN.get(o["status"], o["status"])
             lines.append(
-                f"#{o['id']} [{cn}] 用户 {o['user_id']} | {o['total']:.2f} USDT | {o['created_at']}"
+                f"#{o['id']} [{cn}] 用户 {o['user_id']} | {o['total']:.2f} RMB | {o['created_at']}"
             )
             buttons.append([InlineKeyboardButton(
                 f"#{o['id']} {cn} — 查看/处理", callback_data=f"adm_order:{o['id']}"
@@ -2464,7 +2464,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"📋 订单 #{oid}\n\n"
             f"状态：{cn}\n"
             f"用户：{o['user_id']}\n"
-            f"金额：{o['total']:.2f} USDT\n"
+            f"金额：{o['total']:.2f} RMB\n"
             f"商品：{items}\n"
             f"收货：{o['shipping']}\n"
             f"快递单号：{o['tracking_no'] or '（未填写）'}\n"
@@ -2492,7 +2492,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         if action == "adm_cancel":
             await q.edit_message_text(
-                f"⚠️ 确认取消订单 #{oid}？\n将退还 {o['total']:.2f} USDT 给客户并恢复库存。",
+                f"⚠️ 确认取消订单 #{oid}？\n将退还 {o['total']:.2f} RMB 给客户并恢复库存。",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("✅ 确认取消退款", callback_data=f"adm_cancel_yes:{oid}"),
                      InlineKeyboardButton("🔙 返回", callback_data=f"adm_order:{oid}")],
@@ -2517,7 +2517,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         elif action == "adm_done":
             user_text = f"✅ 你的订单 #{oid} 已完成，感谢惠顾！"
         else:
-            user_text = f"❌ 你的订单 #{oid} 已取消，{o['total']:.2f} USDT 已退回余额。"
+            user_text = f"❌ 你的订单 #{oid} 已取消，{o['total']:.2f} RMB 已退回余额。"
         await notify_user(context, o["user_id"], user_text)
         return
 
@@ -2535,7 +2535,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for p in products:
             state = "上架" if p["active"] else "下架"
             lines.append(
-                f"#{p['id']} {p['name']} | {p['price']:.2f} USDT | "
+                f"#{p['id']} {p['name']} | {p['price']:.2f} RMB | "
                 f"库存 {p['stock']} | {state}"
             )
             buttons.append([
@@ -2615,22 +2615,22 @@ async def addbalance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     new_bal, old_bal = add_balance(uid, amount)
     if new_bal is None:
         await update.message.reply_text(
-            f"❌ 扣减失败：该用户当前余额只有 {old_bal:.2f} USDT，不能扣成负数。"
+            f"❌ 扣减失败：该用户当前余额只有 {old_bal:.2f} RMB，不能扣成负数。"
         )
         return
     sign = "＋" if amount > 0 else ""
     text = (
         f"✅ 已给用户 {uid} {'添加' if amount > 0 else '扣减'} "
-        f"{abs(amount):.2f} 积分（{sign}{amount:.2f} USDT）\n"
-        f"余额：{old_bal:.2f} → {new_bal:.2f} USDT"
+        f"{abs(amount):.2f} 积分（{sign}{amount:.2f} RMB）\n"
+        f"余额：{old_bal:.2f} → {new_bal:.2f} RMB"
     )
     if note:
         text += f"\n备注：{note}"
     await update.message.reply_text(text)
     user_msg = (
         f"🎁 管理员已为你的账户{'添加' if amount > 0 else '扣减'} "
-        f"{abs(amount):.2f} 积分（{sign}{amount:.2f} USDT）。\n"
-        f"当前余额：{new_bal:.2f} USDT"
+        f"{abs(amount):.2f} 积分（{sign}{amount:.2f} RMB）。\n"
+        f"当前余额：{new_bal:.2f} RMB"
     )
     if note:
         user_msg += f"\n备注：{note}"
@@ -2669,7 +2669,7 @@ async def price_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         _, pid, p = update.message.text.split()
         set_price(int(pid), float(p))
-        await update.message.reply_text(f"✅ 商品 #{pid} 价格已改为 {p} USDT")
+        await update.message.reply_text(f"✅ 商品 #{pid} 价格已改为 {p} RMB")
     except Exception:
         await update.message.reply_text("格式：/price 商品ID 新价格")
 
@@ -2685,7 +2685,7 @@ async def orders_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     for o in orders:
         cn = STATE_CN.get(o["status"], o["status"])
         lines.append(
-            f"#{o['id']} [{cn}] 用户 {o['user_id']} | {o['total']:.2f} USDT | "
+            f"#{o['id']} [{cn}] 用户 {o['user_id']} | {o['total']:.2f} RMB | "
             f"{o['created_at']}\n  {o['shipping']}"
             + (f"\n  快递单号：{o['tracking_no']}" if o["tracking_no"] else "")
         )
