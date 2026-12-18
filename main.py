@@ -28,7 +28,8 @@ ADMIN_IDS = [8795837520]
 # 3. 客服联系方式（客户点击「📞 联系客服」时看到的内容）
 CUSTOMER_SERVICE_TEXT = (
     "📞 客服联系方式\n\n"
-    "Telegram：@xiaous888\n"
+    "① 老板微信/Telegram：@xiaous888\n"
+    "② 下单客服1号：@xiaouVape_bot（双向）\n\n"
     "服务时间：09:00 - 22:00\n\n"
     "下单/充值遇到问题，请把订单号或充值单号发给客服。"
 )
@@ -37,23 +38,571 @@ CUSTOMER_SERVICE_TEXT = (
 USDT_NETWORK = "TRC20（波场）"
 USDT_ADDRESS = "TAHsA7jRc7NvN3Bx5zUYAwDDMW88888888"
 MIN_RECHARGE = 1.0
-RECHARGE_TIP = "转账后请粘贴交易哈希（TXID）或发送付款截图，管理员核对后余额自动到账。"
+RECHARGE_TIP = (
+    "💵 手续费说明：扫码支付需加收 4% 手续费（如 100×1.04=104，小数点后四舍五入）；"
+    "推荐直接用 USDT 按当天汇率结账。\n"
+    "转账后请粘贴交易哈希（TXID）或发送付款截图，管理员核对后余额自动到账。"
+)
 LOW_STOCK_THRESHOLD = 5
 
 # 5. 数据库文件路径（相对路径，避免 /data 目录在无持久化卷时不可写导致崩溃）
 DB_PATH = "shop.db"
 
-# 7. 频道自动同步：机器人设为频道管理员后，频道里发商品清单会自动更新价格表
-#    CHANNEL_USERNAME 限定只同步该频道（留空则同步机器人所在的所有频道）
-#    AUTO_SYNC_CHANNEL=0 可关闭自动同步
-CHANNEL_USERNAME = "@xiaovape888"
+# 7. 仓库价格自动同步：
+#    把机器人设为频道 @xiaovape888 的管理员，频道里发价格清单即自动更新。
+#    一条消息里可以用「彩虹仓：」「卡卡仓：」等标题分多个仓库，
+#    客户点「价格查询」时按仓库分组显示。
+#    CHANNEL_USERNAME 留空 = 同步机器人所在的所有频道。
 AUTO_SYNC_CHANNEL = True
+CHANNEL_USERNAME = "@xiaoxiaoUUUUU"
 
-# 6. 首次启动写入的示例商品（之后以数据库为准，可用管理员命令修改）
+# 你的真实仓库清单（频道里发的仓库标题）。机器人按这些名字归类商品。
+WAREHOUSES = [
+    "宾利仓", "小野仓", "明星仓", "财神仓", "雪茄仓", "果园仓",
+    "哈夫克", "哈夫克仓", "轩尼诗", "轩尼诗仓", "极端仓", "A6仓", "香蕉仓",
+    "吉仓", "吉仓库", "沃尔玛", "沃尔玛仓", "青玄仓", "韩品仓",
+    "A7仓", "A8仓", "卡卡仓", "墨白仓", "九龙仓", "山禾仓", "彩虹仓",
+    "活动仓", "精工系列", "老黑仓", "老黑精工", "老白仓", "老白精工",
+    "老灰仓", "老灰精工", "老马仓",
+    "墨白仓一仓", "墨白仓二仓", "墨白仓三仓", "墨白仓四仓",
+    "山禾一仓", "山禾二仓",
+]
+
+# 6. 首次启动写入的种子商品（来自频道真实价格；之后以频道同步/数据库为准）
 SEED_PRODUCTS = [
-    {"name": "示例商品 A", "spec": "规格示例 / 5%", "price": 25.0, "stock": 50, "category": "示例分类一"},
-    {"name": "示例商品 B", "spec": "规格示例 / 3%", "price": 22.0, "stock": 30, "category": "示例分类一"},
-    {"name": "示例商品 C", "spec": "规格示例 / 套装", "price": 60.0, "stock": 10, "category": "示例分类二"},
+    # --- 宾利仓 (14) ---
+    {"name": "高维", "spec": "支", "price": 67, "stock": 9999, "category": "宾利仓"},
+    {"name": "鸭嘴", "spec": "支", "price": 50, "stock": 9999, "category": "宾利仓"},
+    {"name": "鸭X", "spec": "支", "price": 51, "stock": 9999, "category": "宾利仓"},
+    {"name": "冰熊", "spec": "支", "price": 55, "stock": 9999, "category": "宾利仓"},
+    {"name": "板砖", "spec": "支", "price": 60, "stock": 9999, "category": "宾利仓"},
+    {"name": "冰爆", "spec": "支", "price": 67, "stock": 9999, "category": "宾利仓"},
+    {"name": "比熊", "spec": "支", "price": 50, "stock": 9999, "category": "宾利仓"},
+    {"name": "小野", "spec": "支", "price": 55, "stock": 9999, "category": "宾利仓"},
+    {"name": "星空", "spec": "支", "price": 80, "stock": 9999, "category": "宾利仓"},
+    {"name": "坦克", "spec": "支", "price": 55, "stock": 9999, "category": "宾利仓"},
+    {"name": "菘a38", "spec": "支", "price": 58, "stock": 9999, "category": "宾利仓"},
+    {"name": "菘a66", "spec": "支", "price": 60, "stock": 9999, "category": "宾利仓"},
+    {"name": "卡比龙", "spec": "支", "price": 63, "stock": 9999, "category": "宾利仓"},
+    {"name": "巴博", "spec": "支", "price": 110, "stock": 9999, "category": "宾利仓"},
+    # --- 小野仓 (14) ---
+    {"name": "小野", "spec": "支", "price": 55, "stock": 9999, "category": "小野仓"},
+    {"name": "柚子独角兽", "spec": "支", "price": 50, "stock": 9999, "category": "小野仓"},
+    {"name": "高维", "spec": "支", "price": 66, "stock": 9999, "category": "小野仓"},
+    {"name": "雪茄大板砖1w", "spec": "支", "price": 60, "stock": 9999, "category": "小野仓"},
+    {"name": "冰爆1.2k", "spec": "支", "price": 66, "stock": 9999, "category": "小野仓"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 53, "stock": 9999, "category": "小野仓"},
+    {"name": "鸭嘴兽X", "spec": "支", "price": 53, "stock": 9999, "category": "小野仓"},
+    {"name": "菘A66双响炮", "spec": "支", "price": 66, "stock": 9999, "category": "小野仓"},
+    {"name": "冰熊2w", "spec": "支", "price": 58, "stock": 9999, "category": "小野仓"},
+    {"name": "崧A29", "spec": "支", "price": 63, "stock": 9999, "category": "小野仓"},
+    {"name": "雪茄积木蛋", "spec": "支", "price": 53, "stock": 9999, "category": "小野仓"},
+    {"name": "崧A38", "spec": "支", "price": 57, "stock": 9999, "category": "小野仓"},
+    {"name": "冰熊2.8w", "spec": "支", "price": 66, "stock": 9999, "category": "小野仓"},
+    {"name": "新款雪茄大板砖2w", "spec": "支", "price": 60, "stock": 9999, "category": "小野仓"},
+    # --- 明星仓 (26) ---
+    {"name": "relxGA4", "spec": "支", "price": 53, "stock": 9999, "category": "明星仓"},
+    {"name": "relx小彩条", "spec": "支", "price": 63, "stock": 9999, "category": "明星仓"},
+    {"name": "relx1.0大板砖", "spec": "支", "price": 55, "stock": 9999, "category": "明星仓"},
+    {"name": "relx2.0大板砖", "spec": "支", "price": 83, "stock": 9999, "category": "明星仓"},
+    {"name": "relx ACE", "spec": "支", "price": 85, "stock": 9999, "category": "明星仓"},
+    {"name": "relx 1.0套装", "spec": "套", "price": 78, "stock": 9999, "category": "明星仓"},
+    {"name": "relx 3.0套装", "spec": "套", "price": 110, "stock": 9999, "category": "明星仓"},
+    {"name": "relx 3代积木杆", "spec": "套", "price": 73, "stock": 9999, "category": "明星仓"},
+    {"name": "relx 3.5蛋", "spec": "盒", "price": 78, "stock": 9999, "category": "明星仓"},
+    {"name": "relx 2.2蛋", "spec": "盒", "price": 75, "stock": 9999, "category": "明星仓"},
+    {"name": "relx能量盒杆子", "spec": "根", "price": 85, "stock": 9999, "category": "明星仓"},
+    {"name": "relx能量盒蛋", "spec": "盒", "price": 63, "stock": 9999, "category": "明星仓"},
+    {"name": "relx 三颗装", "spec": "粒", "price": 63, "stock": 9999, "category": "明星仓"},
+    {"name": "relx 单颗", "spec": "粒（3粒起发）", "price": 33, "stock": 9999, "category": "明星仓"},
+    {"name": "relx plus杆", "spec": "根", "price": 170, "stock": 9999, "category": "明星仓"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 47, "stock": 9999, "category": "明星仓"},
+    {"name": "鸭嘴兽X", "spec": "支", "price": 53, "stock": 9999, "category": "明星仓"},
+    {"name": "高维1.8", "spec": "支", "price": 65, "stock": 9999, "category": "明星仓"},
+    {"name": "莱爆3.0", "spec": "支", "price": 66, "stock": 9999, "category": "明星仓"},
+    {"name": "冰熊2w", "spec": "支", "price": 66, "stock": 9999, "category": "明星仓"},
+    {"name": "冰爆1.2w", "spec": "支", "price": 77, "stock": 9999, "category": "明星仓"},
+    {"name": "A38", "spec": "支", "price": 60, "stock": 9999, "category": "明星仓"},
+    {"name": "A66", "spec": "支", "price": 63, "stock": 9999, "category": "明星仓"},
+    {"name": "yooz蛋", "spec": "粒（3粒起发）", "price": 19, "stock": 9999, "category": "明星仓"},
+    {"name": "刻米杆", "spec": "根", "price": 35, "stock": 9999, "category": "明星仓"},
+    {"name": "6p", "spec": "粒（3粒起发）", "price": 21, "stock": 9999, "category": "明星仓"},
+    # --- 财神仓 (19) ---
+    {"name": "柚子板砖", "spec": "支", "price": 65, "stock": 9999, "category": "财神仓"},
+    {"name": "崧a38", "spec": "支", "price": 59, "stock": 9999, "category": "财神仓"},
+    {"name": "雪茄大板砖", "spec": "支", "price": 67, "stock": 9999, "category": "财神仓"},
+    {"name": "冰爆12000口", "spec": "支", "price": 70, "stock": 9999, "category": "财神仓"},
+    {"name": "冰熊传奇10k", "spec": "支", "price": 51, "stock": 9999, "category": "财神仓"},
+    {"name": "冰熊20000口", "spec": "支", "price": 70, "stock": 9999, "category": "财神仓"},
+    {"name": "鸭嘴2代", "spec": "支", "price": 60, "stock": 9999, "category": "财神仓"},
+    {"name": "独角兽", "spec": "支", "price": 61, "stock": 9999, "category": "财神仓"},
+    {"name": "小火箭", "spec": "支", "price": 57, "stock": 9999, "category": "财神仓"},
+    {"name": "悦刻ACE 30k", "spec": "支", "price": 95, "stock": 9999, "category": "财神仓"},
+    {"name": "悦刻积木3.5口", "spec": "支", "price": 80, "stock": 9999, "category": "财神仓"},
+    {"name": "正品高维1.8口", "spec": "支", "price": 70, "stock": 9999, "category": "财神仓"},
+    {"name": "正品比熊SOLO", "spec": "支", "price": 59, "stock": 9999, "category": "财神仓"},
+    {"name": "悦刻板砖", "spec": "支", "price": 85, "stock": 9999, "category": "财神仓"},
+    {"name": "冰熊弹6.0S", "spec": "粒（3粒起发）", "price": 21, "stock": 9999, "category": "财神仓"},
+    {"name": "冰熊弹6pIus", "spec": "粒（3粒起发）", "price": 21, "stock": 9999, "category": "财神仓"},
+    {"name": "Gowif高维弹", "spec": "粒（3粒起发）", "price": 19, "stock": 9999, "category": "财神仓"},
+    {"name": "悦刻外贸弹", "spec": "粒（3粒起发）", "price": 30, "stock": 9999, "category": "财神仓"},
+    {"name": "柚子六代蛋", "spec": "粒（3粒起发）", "price": 21, "stock": 9999, "category": "财神仓"},
+    # --- 雪茄仓 (20) ---
+    {"name": "A38", "spec": "支", "price": 53, "stock": 9999, "category": "雪茄仓"},
+    {"name": "X鸭嘴", "spec": "支", "price": 53, "stock": 9999, "category": "雪茄仓"},
+    {"name": "鸭嘴", "spec": "支", "price": 53, "stock": 9999, "category": "雪茄仓"},
+    {"name": "板砖", "spec": "支", "price": 63, "stock": 9999, "category": "雪茄仓"},
+    {"name": "新板砖", "spec": "支", "price": 63, "stock": 9999, "category": "雪茄仓"},
+    {"name": "冰爆", "spec": "支", "price": 65, "stock": 9999, "category": "雪茄仓"},
+    {"name": "米鹿", "spec": "支", "price": 58, "stock": 9999, "category": "雪茄仓"},
+    {"name": "高维", "spec": "支", "price": 61, "stock": 9999, "category": "雪茄仓"},
+    {"name": "冰熊传奇", "spec": "支", "price": 55, "stock": 9999, "category": "雪茄仓"},
+    {"name": "冰熊两万", "spec": "支", "price": 61, "stock": 9999, "category": "雪茄仓"},
+    {"name": "冰熊2.8万", "spec": "支", "price": 65, "stock": 9999, "category": "雪茄仓"},
+    {"name": "柚子乐高", "spec": "支", "price": 43, "stock": 9999, "category": "雪茄仓"},
+    {"name": "冰熊12K", "spec": "支", "price": 57, "stock": 9999, "category": "雪茄仓"},
+    {"name": "柚子独角兽", "spec": "支", "price": 59, "stock": 9999, "category": "雪茄仓"},
+    {"name": "柚子六代蛋", "spec": "粒（3粒起发）", "price": 21, "stock": 9999, "category": "雪茄仓"},
+    {"name": "冰熊6.0puls蛋", "spec": "粒（3粒起发）", "price": 21, "stock": 9999, "category": "雪茄仓"},
+    {"name": "bubb巴博", "spec": "套", "price": 130, "stock": 9999, "category": "雪茄仓"},
+    {"name": "雪加积木", "spec": "套", "price": 58, "stock": 9999, "category": "雪茄仓"},
+    {"name": "雪茄积木蛋", "spec": "套", "price": 43, "stock": 9999, "category": "雪茄仓"},
+    {"name": "正品悦刻海外杆6puls", "spec": "支", "price": 198, "stock": 9999, "category": "雪茄仓"},
+    # --- 果园仓 (14) ---
+    {"name": "a29", "spec": "支", "price": 62, "stock": 9999, "category": "果园仓"},
+    {"name": "米鹿", "spec": "支", "price": 29, "stock": 9999, "category": "果园仓"},
+    {"name": "乐高", "spec": "支", "price": 29, "stock": 9999, "category": "果园仓"},
+    {"name": "冰爆", "spec": "支", "price": 63, "stock": 9999, "category": "果园仓"},
+    {"name": "板砖", "spec": "支", "price": 58, "stock": 9999, "category": "果园仓"},
+    {"name": "老鸭嘴", "spec": "支", "price": 45, "stock": 9999, "category": "果园仓"},
+    {"name": "悦克积木蛋", "spec": "盒", "price": 38, "stock": 9999, "category": "果园仓"},
+    {"name": "悦克积木套", "spec": "套", "price": 50, "stock": 9999, "category": "果园仓"},
+    {"name": "小野双吸", "spec": "支", "price": 60, "stock": 9999, "category": "果园仓"},
+    {"name": "冰熊两万口", "spec": "支", "price": 45, "stock": 9999, "category": "果园仓"},
+    {"name": "冰熊12k", "spec": "支", "price": 45, "stock": 9999, "category": "果园仓"},
+    {"name": "巴博三代蛋", "spec": "盒", "price": 69, "stock": 9999, "category": "果园仓"},
+    {"name": "巴博三代杆", "spec": "支", "price": 59, "stock": 9999, "category": "果园仓"},
+    {"name": "冰熊6P", "spec": "粒（3粒起发）", "price": 21, "stock": 9999, "category": "果园仓"},
+    # --- 哈夫克 (8) ---
+    {"name": "A29", "spec": "支", "price": 61, "stock": 9999, "category": "哈夫克"},
+    {"name": "大板砖", "spec": "支", "price": 60, "stock": 9999, "category": "哈夫克"},
+    {"name": "鸭嘴", "spec": "支", "price": 50, "stock": 9999, "category": "哈夫克"},
+    {"name": "冰熊两万", "spec": "支", "price": 60, "stock": 9999, "category": "哈夫克"},
+    {"name": "冰熊12K", "spec": "支", "price": 57, "stock": 9999, "category": "哈夫克"},
+    {"name": "巴博", "spec": "支", "price": 120, "stock": 9999, "category": "哈夫克"},
+    {"name": "积木套装", "spec": "套", "price": 55, "stock": 9999, "category": "哈夫克"},
+    {"name": "积木蛋", "spec": "盒", "price": 40, "stock": 9999, "category": "哈夫克"},
+    # --- 轩尼诗 (21) ---
+    {"name": "小火箭", "spec": "支", "price": 50, "stock": 9999, "category": "轩尼诗"},
+    {"name": "冰熊20k", "spec": "支", "price": 53, "stock": 9999, "category": "轩尼诗"},
+    {"name": "冰熊28k", "spec": "支", "price": 60, "stock": 9999, "category": "轩尼诗"},
+    {"name": "冰爆1.2w", "spec": "支", "price": 62, "stock": 9999, "category": "轩尼诗"},
+    {"name": "崧A29", "spec": "支", "price": 56, "stock": 9999, "category": "轩尼诗"},
+    {"name": "崧A38", "spec": "支", "price": 52, "stock": 9999, "category": "轩尼诗"},
+    {"name": "崧A55", "spec": "支", "price": 56, "stock": 9999, "category": "轩尼诗"},
+    {"name": "崧盒（新版）", "spec": "支", "price": 44, "stock": 9999, "category": "轩尼诗"},
+    {"name": "麋鹿", "spec": "支", "price": 38, "stock": 9999, "category": "轩尼诗"},
+    {"name": "雪茄鸭嘴兽", "spec": "支", "price": 42, "stock": 9999, "category": "轩尼诗"},
+    {"name": "悦刻Ace", "spec": "支", "price": 80, "stock": 9999, "category": "轩尼诗"},
+    {"name": "悦刻彩条", "spec": "支", "price": 53, "stock": 9999, "category": "轩尼诗"},
+    {"name": "悦刻Maxgo", "spec": "支", "price": 38, "stock": 9999, "category": "轩尼诗"},
+    {"name": "柚子独角兽", "spec": "支", "price": 49, "stock": 9999, "category": "轩尼诗"},
+    {"name": "小野外星人", "spec": "支", "price": 50, "stock": 9999, "category": "轩尼诗"},
+    {"name": "乐米", "spec": "支", "price": 53, "stock": 9999, "category": "轩尼诗"},
+    {"name": "莱米爆", "spec": "支", "price": 54, "stock": 9999, "category": "轩尼诗"},
+    {"name": "鸭嘴X", "spec": "支", "price": 50, "stock": 9999, "category": "轩尼诗"},
+    {"name": "悦刻ace杆子", "spec": "支", "price": 100, "stock": 9999, "category": "轩尼诗"},
+    {"name": "悦刻Ace蛋", "spec": "盒", "price": 60, "stock": 9999, "category": "轩尼诗"},
+    {"name": "雪茄大板砖二代", "spec": "支", "price": 53, "stock": 9999, "category": "轩尼诗"},
+    # --- 极端仓 (11) ---
+    {"name": "冰爆", "spec": "支", "price": 65, "stock": 9999, "category": "极端仓"},
+    {"name": "板砖", "spec": "支", "price": 63, "stock": 9999, "category": "极端仓"},
+    {"name": "高维", "spec": "支", "price": 65, "stock": 9999, "category": "极端仓"},
+    {"name": "米粒", "spec": "支", "price": 32, "stock": 9999, "category": "极端仓"},
+    {"name": "VTV爆", "spec": "支", "price": 53, "stock": 9999, "category": "极端仓"},
+    {"name": "悦刻12000", "spec": "支", "price": 56, "stock": 9999, "category": "极端仓"},
+    {"name": "悦刻16000杆", "spec": "支", "price": 75, "stock": 9999, "category": "极端仓"},
+    {"name": "悦刻板砖两万口", "spec": "支", "price": 75, "stock": 9999, "category": "极端仓"},
+    {"name": "冰熊两万口", "spec": "支", "price": 58, "stock": 9999, "category": "极端仓"},
+    {"name": "悦刻单颗", "spec": "粒（3粒起发）", "price": 31, "stock": 9999, "category": "极端仓"},
+    {"name": "小S通配单颗", "spec": "粒（3粒起发）", "price": 16, "stock": 9999, "category": "极端仓"},
+    # --- A6仓 (25) ---
+    {"name": "冰爆", "spec": "支", "price": 68, "stock": 9999, "category": "A6仓"},
+    {"name": "高维", "spec": "支", "price": 70, "stock": 9999, "category": "A6仓"},
+    {"name": "PP爆", "spec": "支", "price": 55, "stock": 9999, "category": "A6仓"},
+    {"name": "崧A55", "spec": "支", "price": 63, "stock": 9999, "category": "A6仓"},
+    {"name": "悦刻ACE", "spec": "支", "price": 90, "stock": 9999, "category": "A6仓"},
+    {"name": "冰熊2W", "spec": "支", "price": 61, "stock": 9999, "category": "A6仓"},
+    {"name": "冰熊冰钻", "spec": "支", "price": 65, "stock": 9999, "category": "A6仓"},
+    {"name": "小野3w", "spec": "支", "price": 73, "stock": 9999, "category": "A6仓"},
+    {"name": "柚子板砖", "spec": "支", "price": 65, "stock": 9999, "category": "A6仓"},
+    {"name": "VTV爆", "spec": "支", "price": 47, "stock": 9999, "category": "A6仓"},
+    {"name": "崧A38", "spec": "支", "price": 55, "stock": 9999, "category": "A6仓"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 53, "stock": 9999, "category": "A6仓"},
+    {"name": "鸭嘴兽X", "spec": "支", "price": 55, "stock": 9999, "category": "A6仓"},
+    {"name": "柚子独角兽", "spec": "支", "price": 56, "stock": 9999, "category": "A6仓"},
+    {"name": "雪加板砖二代", "spec": "支", "price": 65, "stock": 9999, "category": "A6仓"},
+    {"name": "雪茄板砖一代", "spec": "支", "price": 63, "stock": 9999, "category": "A6仓"},
+    {"name": "莱米小胖丁", "spec": "支", "price": 81, "stock": 9999, "category": "A6仓"},
+    {"name": "悦刻Lumi", "spec": "支", "price": 78, "stock": 9999, "category": "A6仓"},
+    {"name": "悦刻ACE弹", "spec": "粒", "price": 65, "stock": 9999, "category": "A6仓"},
+    {"name": "悦刻ACE杆", "spec": "支", "price": 120, "stock": 9999, "category": "A6仓"},
+    {"name": "冰熊6P", "spec": "粒（3粒起发）", "price": 22, "stock": 9999, "category": "A6仓"},
+    {"name": "UFO", "spec": "粒（3粒起发）", "price": 31, "stock": 9999, "category": "A6仓"},
+    {"name": "悦刻单颗", "spec": "粒（3粒起发）", "price": 31, "stock": 9999, "category": "A6仓"},
+    {"name": "冰熊通用杆", "spec": "支", "price": 40, "stock": 9999, "category": "A6仓"},
+    {"name": "悦刻PLUS杆", "spec": "支", "price": 155, "stock": 9999, "category": "A6仓"},
+    # --- 香蕉仓 (9) ---
+    {"name": "鸭嘴兽", "spec": "支", "price": 55, "stock": 9999, "category": "香蕉仓"},
+    {"name": "冰爆", "spec": "支", "price": 85, "stock": 9999, "category": "香蕉仓"},
+    {"name": "莱爆", "spec": "支", "price": 65, "stock": 9999, "category": "香蕉仓"},
+    {"name": "大板砖", "spec": "支", "price": 70, "stock": 9999, "category": "香蕉仓"},
+    {"name": "冰熊2w", "spec": "支", "price": 65, "stock": 9999, "category": "香蕉仓"},
+    {"name": "冰熊传奇", "spec": "支", "price": 53, "stock": 9999, "category": "香蕉仓"},
+    {"name": "悦刻蛋", "spec": "颗（3颗起发）", "price": 31, "stock": 9999, "category": "香蕉仓"},
+    {"name": "冰熊6.0s", "spec": "颗（3颗起发）", "price": 23, "stock": 9999, "category": "香蕉仓"},
+    {"name": "冰熊6.0puls", "spec": "颗（3颗起发）", "price": 24, "stock": 9999, "category": "香蕉仓"},
+    # --- 吉仓库 (26) ---
+    {"name": "克罗心", "spec": "支", "price": 125, "stock": 9999, "category": "吉仓库"},
+    {"name": "牛头板砖", "spec": "支", "price": 30, "stock": 9999, "category": "吉仓库"},
+    {"name": "徕鸭", "spec": "支", "price": 33, "stock": 9999, "category": "吉仓库"},
+    {"name": "崧A66", "spec": "支", "price": 65, "stock": 9999, "category": "吉仓库"},
+    {"name": "崧A38", "spec": "支", "price": 56, "stock": 9999, "category": "吉仓库"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 53, "stock": 9999, "category": "吉仓库"},
+    {"name": "鸭嘴兽X", "spec": "支", "price": 53, "stock": 9999, "category": "吉仓库"},
+    {"name": "小野双吸", "spec": "支", "price": 65, "stock": 9999, "category": "吉仓库"},
+    {"name": "冰熊2W", "spec": "支", "price": 60, "stock": 9999, "category": "吉仓库"},
+    {"name": "徕米冰爆", "spec": "支", "price": 60, "stock": 9999, "category": "吉仓库"},
+    {"name": "冰爆1.2", "spec": "支", "price": 64, "stock": 9999, "category": "吉仓库"},
+    {"name": "冰爆4000", "spec": "支", "price": 42, "stock": 9999, "category": "吉仓库"},
+    {"name": "徕米大冰盒", "spec": "支", "price": 77, "stock": 9999, "category": "吉仓库"},
+    {"name": "雪加板砖2W", "spec": "支", "price": 62, "stock": 9999, "category": "吉仓库"},
+    {"name": "YOOZ独角兽", "spec": "支", "price": 53, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻积木弹", "spec": "支", "price": 45, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻5w", "spec": "支", "price": 87, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻lumi", "spec": "支", "price": 70, "stock": 9999, "category": "吉仓库"},
+    {"name": "雪加板砖", "spec": "支", "price": 60, "stock": 9999, "category": "吉仓库"},
+    {"name": "GOLEX双吸", "spec": "支", "price": 57, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻三颗", "spec": "颗", "price": 50, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻单颗", "spec": "颗（3颗起发）", "price": 26, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻GA", "spec": "支", "price": 50, "stock": 9999, "category": "吉仓库"},
+    {"name": "冰熊mini杆", "spec": "支", "price": 33, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻plus杆", "spec": "支", "price": 185, "stock": 9999, "category": "吉仓库"},
+    {"name": "悦刻革调", "spec": "支", "price": 195, "stock": 9999, "category": "吉仓库"},
+    # --- 沃尔玛 (37) ---
+    {"name": "冰熊杆", "spec": "支", "price": 32, "stock": 9999, "category": "沃尔玛"},
+    {"name": "卡比龙", "spec": "支", "price": 79, "stock": 9999, "category": "沃尔玛"},
+    {"name": "冰爆", "spec": "支", "price": 84, "stock": 9999, "category": "沃尔玛"},
+    {"name": "独角兽", "spec": "支", "price": 54, "stock": 9999, "category": "沃尔玛"},
+    {"name": "鸭嘴X", "spec": "支", "price": 65, "stock": 9999, "category": "沃尔玛"},
+    {"name": "新板砖", "spec": "支", "price": 62, "stock": 9999, "category": "沃尔玛"},
+    {"name": "A38", "spec": "支", "price": 59, "stock": 9999, "category": "沃尔玛"},
+    {"name": "A66", "spec": "支", "price": 64, "stock": 9999, "category": "沃尔玛"},
+    {"name": "A01B", "spec": "支", "price": 38, "stock": 9999, "category": "沃尔玛"},
+    {"name": "A29", "spec": "支", "price": 63, "stock": 9999, "category": "沃尔玛"},
+    {"name": "鸭嘴", "spec": "支", "price": 66, "stock": 9999, "category": "沃尔玛"},
+    {"name": "板砖", "spec": "支", "price": 62, "stock": 9999, "category": "沃尔玛"},
+    {"name": "牛头", "spec": "支", "price": 53, "stock": 9999, "category": "沃尔玛"},
+    {"name": "Lumi", "spec": "支", "price": 66, "stock": 9999, "category": "沃尔玛"},
+    {"name": "ACE", "spec": "支", "price": 91, "stock": 9999, "category": "沃尔玛"},
+    {"name": "雪茄积木套装", "spec": "支", "price": 40, "stock": 9999, "category": "沃尔玛"},
+    {"name": "雪茄积木蛋", "spec": "支", "price": 48, "stock": 9999, "category": "沃尔玛"},
+    {"name": "阿尔法赫蛋", "spec": "支", "price": 40, "stock": 9999, "category": "沃尔玛"},
+    {"name": "阿尔法赫换弹", "spec": "支", "price": 77, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻单颗", "spec": "支", "price": 32, "stock": 9999, "category": "沃尔玛"},
+    {"name": "柚子单颗", "spec": "支", "price": 23, "stock": 9999, "category": "沃尔玛"},
+    {"name": "duck积木", "spec": "支", "price": 39, "stock": 9999, "category": "沃尔玛"},
+    {"name": "高维", "spec": "支", "price": 65, "stock": 9999, "category": "沃尔玛"},
+    {"name": "零度积木蛋", "spec": "支", "price": 40, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻12K彩条", "spec": "支", "price": 57, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻Maxgo", "spec": "支", "price": 50, "stock": 9999, "category": "沃尔玛"},
+    {"name": "克罗心", "spec": "支", "price": 117, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻通用杆子", "spec": "支", "price": 35, "stock": 9999, "category": "沃尔玛"},
+    {"name": "雪茄ACE杆", "spec": "支", "price": 130, "stock": 9999, "category": "沃尔玛"},
+    {"name": "雪茄ACE蛋", "spec": "支", "price": 44, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻一代积木杆", "spec": "支", "price": 57, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻GA8000", "spec": "支", "price": 57, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻积木2.5", "spec": "支", "price": 70, "stock": 9999, "category": "沃尔玛"},
+    {"name": "悦刻五万", "spec": "支", "price": 87, "stock": 9999, "category": "沃尔玛"},
+    {"name": "雪茄ufo", "spec": "支", "price": 31, "stock": 9999, "category": "沃尔玛"},
+    {"name": "崧蛋", "spec": "颗（3颗起发）", "price": 40, "stock": 9999, "category": "沃尔玛"},
+    {"name": "崧杆", "spec": "支", "price": 77, "stock": 9999, "category": "沃尔玛"},
+    # --- 青玄仓 (18) ---
+    {"name": "悦刻Pro杆", "spec": "支", "price": 165, "stock": 9999, "category": "青玄仓"},
+    {"name": "悦刻ACE", "spec": "支", "price": 88, "stock": 9999, "category": "青玄仓"},
+    {"name": "悦刻大板砖", "spec": "支", "price": 80, "stock": 9999, "category": "青玄仓"},
+    {"name": "悦刻LUMI", "spec": "支", "price": 73, "stock": 9999, "category": "青玄仓"},
+    {"name": "冰爆12000", "spec": "支", "price": 67, "stock": 9999, "category": "青玄仓"},
+    {"name": "高维", "spec": "支", "price": 65, "stock": 9999, "category": "青玄仓"},
+    {"name": "悦刻积木杆3.0", "spec": "支", "price": 82, "stock": 9999, "category": "青玄仓"},
+    {"name": "悦刻透明积木弹", "spec": "支", "price": 75, "stock": 9999, "category": "青玄仓"},
+    {"name": "悦刻能量匣杆", "spec": "支", "price": 70, "stock": 9999, "category": "青玄仓"},
+    {"name": "悦刻能量匣弹", "spec": "支", "price": 55, "stock": 9999, "category": "青玄仓"},
+    {"name": "雪茄大板砖", "spec": "支", "price": 63, "stock": 9999, "category": "青玄仓"},
+    {"name": "雪茄新版板砖", "spec": "支", "price": 63, "stock": 9999, "category": "青玄仓"},
+    {"name": "比熊SOLO", "spec": "支", "price": 58, "stock": 9999, "category": "青玄仓"},
+    {"name": "鸭嘴兽X", "spec": "支", "price": 68, "stock": 9999, "category": "青玄仓"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 54, "stock": 9999, "category": "青玄仓"},
+    {"name": "雪茄UFO", "spec": "支", "price": 30, "stock": 9999, "category": "青玄仓"},
+    {"name": "高维七代杆", "spec": "支", "price": 36, "stock": 9999, "category": "青玄仓"},
+    {"name": "高维七代弹", "spec": "支", "price": 19, "stock": 9999, "category": "青玄仓"},
+    # --- 韩品仓 (23) ---
+    {"name": "炫彩一代", "spec": "支", "price": 166, "stock": 9999, "category": "韩品仓"},
+    {"name": "炫彩二三代套装", "spec": "套", "price": 180, "stock": 9999, "category": "韩品仓"},
+    {"name": "炫彩一体机", "spec": "支", "price": 175, "stock": 9999, "category": "韩品仓"},
+    {"name": "炫彩二三代替换蛋", "spec": "支", "price": 100, "stock": 9999, "category": "韩品仓"},
+    {"name": "炫彩四蛋一机", "spec": "支", "price": 416, "stock": 9999, "category": "韩品仓"},
+    {"name": "炫彩五蛋", "spec": "支", "price": 396, "stock": 9999, "category": "韩品仓"},
+    {"name": "炫彩四代机器", "spec": "套", "price": 366, "stock": 9999, "category": "韩品仓"},
+    {"name": "巴博四代油", "spec": "盒", "price": 125, "stock": 9999, "category": "韩品仓"},
+    {"name": "炫彩四代空仓", "spec": "支", "price": 65, "stock": 9999, "category": "韩品仓"},
+    {"name": "冰神elf duke", "spec": "支", "price": 175, "stock": 9999, "category": "韩品仓"},
+    {"name": "冰神pro", "spec": "支", "price": 180, "stock": 9999, "category": "韩品仓"},
+    {"name": "冰王一代", "spec": "支", "price": 170, "stock": 9999, "category": "韩品仓"},
+    {"name": "elf冰王二代积木套装", "spec": "套", "price": 170, "stock": 9999, "category": "韩品仓"},
+    {"name": "elf冰王二代积木弹", "spec": "支", "price": 116, "stock": 9999, "category": "韩品仓"},
+    {"name": "0.98尼马龙克罗心", "spec": "支", "price": 180, "stock": 9999, "category": "韩品仓"},
+    {"name": "jujubar", "spec": "支", "price": 185, "stock": 9999, "category": "韩品仓"},
+    {"name": "0尼爱心包", "spec": "支", "price": 180, "stock": 9999, "category": "韩品仓"},
+    {"name": "香水包", "spec": "支", "price": 146, "stock": 9999, "category": "韩品仓"},
+    {"name": "巴博细支", "spec": "支", "price": 75, "stock": 9999, "category": "韩品仓"},
+    {"name": "阿童木", "spec": "支", "price": 205, "stock": 9999, "category": "韩品仓"},
+    {"name": "solobar", "spec": "支", "price": 180, "stock": 9999, "category": "韩品仓"},
+    {"name": "韩版鸭嘴兽", "spec": "支", "price": 85, "stock": 9999, "category": "韩品仓"},
+    {"name": "韩版菘鸭", "spec": "支", "price": 120, "stock": 9999, "category": "韩品仓"},
+    # --- 老黑仓 (9) ---
+    {"name": "外贸", "spec": "盒", "price": 21, "stock": 9999, "category": "老黑仓"},
+    {"name": "ub", "spec": "盒", "price": 20, "stock": 9999, "category": "老黑仓"},
+    {"name": "cf6代", "spec": "盒", "price": 21, "stock": 9999, "category": "老黑仓"},
+    {"name": "5代", "spec": "支", "price": 29, "stock": 9999, "category": "老黑仓"},
+    {"name": "6代", "spec": "支", "price": 33, "stock": 9999, "category": "老黑仓"},
+    {"name": "黑条", "spec": "支", "price": 18, "stock": 9999, "category": "老黑仓"},
+    {"name": "鸭嘴", "spec": "支", "price": 24, "stock": 9999, "category": "老黑仓"},
+    {"name": "高维", "spec": "支", "price": 38, "stock": 9999, "category": "老黑仓"},
+    {"name": "冰爆", "spec": "支", "price": 28, "stock": 9999, "category": "老黑仓"},
+    # --- 老白仓 (31) ---
+    {"name": "7ml 小黑条", "spec": "支", "price": 27, "stock": 9999, "category": "老白仓"},
+    {"name": "终章鸭嘴", "spec": "支", "price": 33, "stock": 9999, "category": "老白仓"},
+    {"name": "PUA冰爆", "spec": "支", "price": 35, "stock": 9999, "category": "老白仓"},
+    {"name": "蓝屏 ice冰爆", "spec": "支", "price": 34, "stock": 9999, "category": "老白仓"},
+    {"name": "新款冰雹", "spec": "支", "price": 35, "stock": 9999, "category": "老白仓"},
+    {"name": "黑条三代", "spec": "支", "price": 38, "stock": 9999, "category": "老白仓"},
+    {"name": "复刻巴博", "spec": "支", "price": 58, "stock": 9999, "category": "老白仓"},
+    {"name": "正品维基", "spec": "支", "price": 40, "stock": 9999, "category": "老白仓"},
+    {"name": "9e冰条", "spec": "支", "price": 20, "stock": 9999, "category": "老白仓"},
+    {"name": "冰神", "spec": "支", "price": 45, "stock": 9999, "category": "老白仓"},
+    {"name": "高维", "spec": "支", "price": 41, "stock": 9999, "category": "老白仓"},
+    {"name": "香水包", "spec": "支", "price": 50, "stock": 9999, "category": "老白仓"},
+    {"name": "独角兽", "spec": "支", "price": 41, "stock": 9999, "category": "老白仓"},
+    {"name": "雪茄板砖", "spec": "支", "price": 43, "stock": 9999, "category": "老白仓"},
+    {"name": "正品克莱尔", "spec": "支", "price": 60, "stock": 9999, "category": "老白仓"},
+    {"name": "冰熊 2W", "spec": "支", "price": 45, "stock": 9999, "category": "老白仓"},
+    {"name": "OM 弹", "spec": "支", "price": 18, "stock": 9999, "category": "老白仓"},
+    {"name": "五代ub", "spec": "支", "price": 25, "stock": 9999, "category": "老白仓"},
+    {"name": "外贸六代", "spec": "支", "price": 28, "stock": 9999, "category": "老白仓"},
+    {"name": "cf六代", "spec": "支", "price": 28, "stock": 9999, "category": "老白仓"},
+    {"name": "冰熊六代", "spec": "支", "price": 28, "stock": 9999, "category": "老白仓"},
+    {"name": "马里奥", "spec": "支", "price": 33, "stock": 9999, "category": "老白仓"},
+    {"name": "砖石冰熊", "spec": "支", "price": 33, "stock": 9999, "category": "老白仓"},
+    {"name": "高精 song", "spec": "支", "price": 33, "stock": 9999, "category": "老白仓"},
+    {"name": "冰熊 2.5", "spec": "支", "price": 35, "stock": 9999, "category": "老白仓"},
+    {"name": "五代全码杆", "spec": "支", "price": 35, "stock": 9999, "category": "老白仓"},
+    {"name": "艺术家", "spec": "盒", "price": 41, "stock": 9999, "category": "老白仓"},
+    {"name": "六代无logo杆", "spec": "支", "price": 41, "stock": 9999, "category": "老白仓"},
+    {"name": "六代 pro 杆", "spec": "支", "price": 47, "stock": 9999, "category": "老白仓"},
+    {"name": "六代 puls 杆", "spec": "支", "price": 70, "stock": 9999, "category": "老白仓"},
+    {"name": "七代格调杆", "spec": "支", "price": 60, "stock": 9999, "category": "老白仓"},
+    # --- 老灰仓 (14) ---
+    {"name": "黑条", "spec": "支", "price": 22, "stock": 9999, "category": "老灰仓"},
+    {"name": "冰爆", "spec": "支", "price": 32, "stock": 9999, "category": "老灰仓"},
+    {"name": "大板砖", "spec": "支", "price": 45, "stock": 9999, "category": "老灰仓"},
+    {"name": "思摩尔鸭嘴", "spec": "支", "price": 30, "stock": 9999, "category": "老灰仓"},
+    {"name": "巴博炫彩", "spec": "支", "price": 55, "stock": 9999, "category": "老灰仓"},
+    {"name": "原油高维", "spec": "支", "price": 45, "stock": 9999, "category": "老灰仓"},
+    {"name": "阿尔法1.5调冰", "spec": "支", "price": 63, "stock": 9999, "category": "老灰仓"},
+    {"name": "UB", "spec": "支", "price": 21, "stock": 9999, "category": "老灰仓"},
+    {"name": "外贸3颗", "spec": "支", "price": 25, "stock": 9999, "category": "老灰仓"},
+    {"name": "马里奥6代", "spec": "支", "price": 30, "stock": 9999, "category": "老灰仓"},
+    {"name": "6代plus套盒", "spec": "支", "price": 46, "stock": 9999, "category": "老灰仓"},
+    {"name": "艺术家", "spec": "支", "price": 58, "stock": 9999, "category": "老灰仓"},
+    {"name": "艺术家二代显频", "spec": "支", "price": 38, "stock": 9999, "category": "老灰仓"},
+    {"name": "7代皮革显频杆", "spec": "支", "price": 53, "stock": 9999, "category": "老灰仓"},
+    # --- A7仓 (10) ---
+    {"name": "冰爆", "spec": "支", "price": 65, "stock": 9999, "category": "A7仓"},
+    {"name": "冰爆4k", "spec": "支", "price": 40, "stock": 9999, "category": "A7仓"},
+    {"name": "鸭嘴", "spec": "支", "price": 51, "stock": 9999, "category": "A7仓"},
+    {"name": "A55", "spec": "支", "price": 61, "stock": 9999, "category": "A7仓"},
+    {"name": "悦客板砖", "spec": "支", "price": 72, "stock": 9999, "category": "A7仓"},
+    {"name": "大板砖", "spec": "支", "price": 45, "stock": 9999, "category": "A7仓"},
+    {"name": "冰钻", "spec": "支", "price": 68, "stock": 9999, "category": "A7仓"},
+    {"name": "冰熊2w", "spec": "支", "price": 59, "stock": 9999, "category": "A7仓"},
+    {"name": "柚子板砖", "spec": "支", "price": 57, "stock": 9999, "category": "A7仓"},
+    {"name": "A38", "spec": "支", "price": 59, "stock": 9999, "category": "A7仓"},
+    # --- A8仓 (28) ---
+    {"name": "悦刻板砖2W", "spec": "支", "price": 79, "stock": 9999, "category": "A8仓"},
+    {"name": "悦刻ACE", "spec": "支", "price": 85, "stock": 9999, "category": "A8仓"},
+    {"name": "悦刻小彩条", "spec": "支", "price": 57, "stock": 9999, "category": "A8仓"},
+    {"name": "冰熊2万", "spec": "支", "price": 59, "stock": 9999, "category": "A8仓"},
+    {"name": "悦刻4000", "spec": "支", "price": 35, "stock": 9999, "category": "A8仓"},
+    {"name": "悦刻积木杆", "spec": "支", "price": 78, "stock": 9999, "category": "A8仓"},
+    {"name": "悦刻七代杆子", "spec": "支", "price": 150, "stock": 9999, "category": "A8仓"},
+    {"name": "牛头板砖", "spec": "支", "price": 40, "stock": 9999, "category": "A8仓"},
+    {"name": "SONG/A38", "spec": "支", "price": 56, "stock": 9999, "category": "A8仓"},
+    {"name": "YOOZV3杆子", "spec": "支", "price": 40, "stock": 9999, "category": "A8仓"},
+    {"name": "YOOZ独角兽", "spec": "支", "price": 55, "stock": 9999, "category": "A8仓"},
+    {"name": "雪茄鸭嘴兽", "spec": "支", "price": 51, "stock": 9999, "category": "A8仓"},
+    {"name": "鸭嘴兽X", "spec": "支", "price": 51, "stock": 9999, "category": "A8仓"},
+    {"name": "徕爆", "spec": "支", "price": 60, "stock": 9999, "category": "A8仓"},
+    {"name": "徠鸭", "spec": "支", "price": 35, "stock": 9999, "category": "A8仓"},
+    {"name": "小野双响炮", "spec": "支", "price": 68, "stock": 9999, "category": "A8仓"},
+    {"name": "俄DUKE", "spec": "支", "price": 160, "stock": 9999, "category": "A8仓"},
+    {"name": "韩冰雹", "spec": "支", "price": 63, "stock": 9999, "category": "A8仓"},
+    {"name": "韩版克罗心", "spec": "支", "price": 145, "stock": 9999, "category": "A8仓"},
+    {"name": "baGolex", "spec": "支", "price": 60, "stock": 9999, "category": "A8仓"},
+    {"name": "莱米冰盒", "spec": "支", "price": 80, "stock": 9999, "category": "A8仓"},
+    {"name": "Holo甜甜圈", "spec": "支", "price": 83, "stock": 9999, "category": "A8仓"},
+    {"name": "悦刻蛋", "spec": "颗（三颗起发）", "price": 28, "stock": 9999, "category": "A8仓"},
+    {"name": "UFO弹", "spec": "颗（三颗起发）", "price": 26, "stock": 9999, "category": "A8仓"},
+    {"name": "YOOZ单颗弹", "spec": "颗（三颗起发）", "price": 20, "stock": 9999, "category": "A8仓"},
+    {"name": "YOOZ双颗弹", "spec": "颗", "price": 44, "stock": 9999, "category": "A8仓"},
+    {"name": "冰熊6S蛋", "spec": "颗（三颗起发）", "price": 21, "stock": 9999, "category": "A8仓"},
+    {"name": "小野V7弹", "spec": "颗（三颗起发）", "price": 30, "stock": 9999, "category": "A8仓"},
+    # --- 卡卡仓 (26) ---
+    {"name": "莱爆", "spec": "支", "price": 62, "stock": 9999, "category": "卡卡仓"},
+    {"name": "高维", "spec": "支", "price": 64, "stock": 9999, "category": "卡卡仓"},
+    {"name": "冰爆", "spec": "支", "price": 71, "stock": 9999, "category": "卡卡仓"},
+    {"name": "比熊solo", "spec": "支", "price": 61, "stock": 9999, "category": "卡卡仓"},
+    {"name": "独角兽", "spec": "支", "price": 51, "stock": 9999, "category": "卡卡仓"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 61, "stock": 9999, "category": "卡卡仓"},
+    {"name": "鸭嘴兽X", "spec": "支", "price": 55, "stock": 9999, "category": "卡卡仓"},
+    {"name": "大板砖1.0", "spec": "支", "price": 61, "stock": 9999, "category": "卡卡仓"},
+    {"name": "大板砖2.0", "spec": "支", "price": 65, "stock": 9999, "category": "卡卡仓"},
+    {"name": "悦刻lumi", "spec": "支", "price": 81, "stock": 9999, "category": "卡卡仓"},
+    {"name": "柚子板砖", "spec": "支", "price": 69, "stock": 9999, "category": "卡卡仓"},
+    {"name": "柚子soul", "spec": "支", "price": 25, "stock": 9999, "category": "卡卡仓"},
+    {"name": "悦刻4000", "spec": "支", "price": 56, "stock": 9999, "category": "卡卡仓"},
+    {"name": "悦刻彩条", "spec": "支", "price": 61, "stock": 9999, "category": "卡卡仓"},
+    {"name": "悦刻大板砖", "spec": "支", "price": 75, "stock": 9999, "category": "卡卡仓"},
+    {"name": "冰熊20000", "spec": "支", "price": 61, "stock": 9999, "category": "卡卡仓"},
+    {"name": "小野双吸", "spec": "支", "price": 68, "stock": 9999, "category": "卡卡仓"},
+    {"name": "冰熊30k", "spec": "支", "price": 66, "stock": 9999, "category": "卡卡仓"},
+    {"name": "冰熊元气弹", "spec": "颗", "price": 45, "stock": 9999, "category": "卡卡仓"},
+    {"name": "柚子Pro蛋", "spec": "颗", "price": 44, "stock": 9999, "category": "卡卡仓"},
+    {"name": "ufo", "spec": "颗（三颗起发）", "price": 31, "stock": 9999, "category": "卡卡仓"},
+    {"name": "悦刻单颗装", "spec": "颗（三颗起发）", "price": 29, "stock": 9999, "category": "卡卡仓"},
+    {"name": "冰熊6.0", "spec": "颗（三颗起发）", "price": 21, "stock": 9999, "category": "卡卡仓"},
+    {"name": "冰熊ProX", "spec": "支", "price": 92, "stock": 9999, "category": "卡卡仓"},
+    {"name": "悦刻杆", "spec": "支", "price": 152, "stock": 9999, "category": "卡卡仓"},
+    {"name": "流光杆", "spec": "支", "price": 56, "stock": 9999, "category": "卡卡仓"},
+    # --- 彩虹仓 (12) ---
+    {"name": "a38", "spec": "支", "price": 50, "stock": 9999, "category": "彩虹仓"},
+    {"name": "冰熊", "spec": "支", "price": 57, "stock": 9999, "category": "彩虹仓"},
+    {"name": "高维", "spec": "支", "price": 63, "stock": 9999, "category": "彩虹仓"},
+    {"name": "冰爆", "spec": "支", "price": 62, "stock": 9999, "category": "彩虹仓"},
+    {"name": "板砖", "spec": "支", "price": 58, "stock": 9999, "category": "彩虹仓"},
+    {"name": "A29", "spec": "支", "price": 61, "stock": 9999, "category": "彩虹仓"},
+    {"name": "坦克", "spec": "支", "price": 55, "stock": 9999, "category": "彩虹仓"},
+    {"name": "6X蛋", "spec": "颗（三颗起发）", "price": 21, "stock": 9999, "category": "彩虹仓"},
+    {"name": "sp2s", "spec": "支", "price": 60, "stock": 9999, "category": "彩虹仓"},
+    {"name": "独角兽", "spec": "支", "price": 50, "stock": 9999, "category": "彩虹仓"},
+    {"name": "小野2w", "spec": "支", "price": 61, "stock": 9999, "category": "彩虹仓"},
+    {"name": "雪茄积木蛋", "spec": "颗", "price": 43, "stock": 9999, "category": "彩虹仓"},
+    # --- 墨白仓一仓 (5) ---
+    {"name": "冰熊2万", "spec": "支", "price": 57, "stock": 9999, "category": "墨白仓一仓"},
+    {"name": "崧A29", "spec": "支", "price": 63, "stock": 9999, "category": "墨白仓一仓"},
+    {"name": "崧A66", "spec": "支", "price": 61, "stock": 9999, "category": "墨白仓一仓"},
+    {"name": "崧盒B01", "spec": "支", "price": 39, "stock": 9999, "category": "墨白仓一仓"},
+    {"name": "悦刻ACE", "spec": "支", "price": 90, "stock": 9999, "category": "墨白仓一仓"},
+    # --- 墨白仓二仓 (9) ---
+    {"name": "gowif高维", "spec": "支", "price": 65, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "冰熊2万", "spec": "支", "price": 57, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "冰爆12000", "spec": "支", "price": 65, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "坦克7z", "spec": "支", "price": 57, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "崧A29", "spec": "支", "price": 63, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "悦刻2万", "spec": "支", "price": 74, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "悦刻ACE", "spec": "支", "price": 94, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "悦刻lumi1.8万", "spec": "支", "price": 66, "stock": 9999, "category": "墨白仓二仓"},
+    {"name": "新版鸭嘴X", "spec": "支", "price": 56, "stock": 9999, "category": "墨白仓二仓"},
+    # --- 墨白仓三仓 (11) ---
+    {"name": "yooz大板砖", "spec": "支", "price": 61, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "yooz独角兽", "spec": "支", "price": 54, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "冰熊3w超新星", "spec": "支", "price": 60, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "冰爆4000", "spec": "支", "price": 38, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "小狗防尘塞", "spec": "支", "price": 20, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "小野3万vvild", "spec": "支", "price": 68, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "小野外星人", "spec": "支", "price": 57, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "悦刻ACE", "spec": "支", "price": 90, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "比熊四代solo", "spec": "支", "price": 55, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "莱米2万", "spec": "支", "price": 58, "stock": 9999, "category": "墨白仓三仓"},
+    {"name": "雪茄大板砖", "spec": "支", "price": 59, "stock": 9999, "category": "墨白仓三仓"},
+    # --- 墨白仓四仓 (9) ---
+    {"name": "冰熊元气三颗装", "spec": "颗", "price": 41, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "冰熊单颗6.0p", "spec": "颗（三颗起发）", "price": 20, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "冰熊单颗6.0s", "spec": "颗（三颗起发）", "price": 21, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "冰熊流光杆", "spec": "支", "price": 66, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "崧A29", "spec": "支", "price": 63, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "崧A38", "spec": "支", "price": 53, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "崧盒B01", "spec": "支", "price": 39, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "悦刻lumi1.8万", "spec": "支", "price": 66, "stock": 9999, "category": "墨白仓四仓"},
+    {"name": "悦刻lumi2.5万", "spec": "支", "price": 71, "stock": 9999, "category": "墨白仓四仓"},
+    # --- 九龙仓 (27) ---
+    {"name": "鸭嘴兽", "spec": "支", "price": 45, "stock": 9999, "category": "九龙仓"},
+    {"name": "二代鸭嘴兽X", "spec": "支", "price": 57, "stock": 9999, "category": "九龙仓"},
+    {"name": "独角兽", "spec": "支", "price": 55, "stock": 9999, "category": "九龙仓"},
+    {"name": "柚子板砖", "spec": "支", "price": 61, "stock": 9999, "category": "九龙仓"},
+    {"name": "雪茄板砖", "spec": "支", "price": 63, "stock": 9999, "category": "九龙仓"},
+    {"name": "冰爆12000口", "spec": "支", "price": 65, "stock": 9999, "category": "九龙仓"},
+    {"name": "冰爆4000口", "spec": "支", "price": 57, "stock": 9999, "category": "九龙仓"},
+    {"name": "冰熊传奇10k", "spec": "支", "price": 53, "stock": 9999, "category": "九龙仓"},
+    {"name": "冰熊20000口", "spec": "支", "price": 57, "stock": 9999, "category": "九龙仓"},
+    {"name": "小野20000口", "spec": "支", "price": 57, "stock": 9999, "category": "九龙仓"},
+    {"name": "小火箭", "spec": "支", "price": 56, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻板砖", "spec": "支", "price": 80, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻GA4000", "spec": "支", "price": 50, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻ACE 30k", "spec": "支", "price": 90, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻Lumi1.8口", "spec": "支", "price": 75, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻vojo3.0口", "spec": "支", "price": 85, "stock": 9999, "category": "九龙仓"},
+    {"name": "正品高维1.8口", "spec": "支", "price": 63, "stock": 9999, "category": "九龙仓"},
+    {"name": "正品比熊SOLO", "spec": "支", "price": 57, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻积木杆", "spec": "支", "price": 70, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻积木3.5口", "spec": "支", "price": 75, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻积木3.5透明仓", "spec": "支", "price": 80, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻积木套装30K", "spec": "套", "price": 105, "stock": 9999, "category": "九龙仓"},
+    {"name": "冰熊弹6.0S", "spec": "颗（3粒起发）", "price": 21, "stock": 9999, "category": "九龙仓"},
+    {"name": "冰熊弹6pIus", "spec": "颗（3粒起发）", "price": 21, "stock": 9999, "category": "九龙仓"},
+    {"name": "Gowif高维弹", "spec": "颗（3粒起发）", "price": 19, "stock": 9999, "category": "九龙仓"},
+    {"name": "Gowif高维杆", "spec": "支", "price": 36, "stock": 9999, "category": "九龙仓"},
+    {"name": "悦刻外贸弹", "spec": "颗（3粒起发）", "price": 30, "stock": 9999, "category": "九龙仓"},
+    # --- 山禾一仓 (9) ---
+    {"name": "高维", "spec": "支", "price": 65, "stock": 9999, "category": "山禾一仓"},
+    {"name": "冰熊2w", "spec": "支", "price": 57, "stock": 9999, "category": "山禾一仓"},
+    {"name": "崧a38", "spec": "支", "price": 57, "stock": 9999, "category": "山禾一仓"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 55, "stock": 9999, "category": "山禾一仓"},
+    {"name": "比熊solo", "spec": "支", "price": 55, "stock": 9999, "category": "山禾一仓"},
+    {"name": "独角兽", "spec": "支", "price": 50, "stock": 9999, "category": "山禾一仓"},
+    {"name": "冰熊6s", "spec": "颗（三颗起发）", "price": 20, "stock": 9999, "category": "山禾一仓"},
+    {"name": "高维蛋", "spec": "颗（三颗起发）", "price": 21, "stock": 9999, "category": "山禾一仓"},
+    {"name": "雪茄一代板砖", "spec": "支", "price": 52, "stock": 9999, "category": "山禾一仓"},
+    # --- 山禾二仓 (11) ---
+    {"name": "克莱尔", "spec": "支", "price": 55, "stock": 9999, "category": "山禾二仓"},
+    {"name": "冰雹", "spec": "支", "price": 65, "stock": 9999, "category": "山禾二仓"},
+    {"name": "悦刻ace", "spec": "支", "price": 88, "stock": 9999, "category": "山禾二仓"},
+    {"name": "悦刻板砖", "spec": "支", "price": 78, "stock": 9999, "category": "山禾二仓"},
+    {"name": "冰熊6p", "spec": "颗（三颗起发）", "price": 20, "stock": 9999, "category": "山禾二仓"},
+    {"name": "魔笛单颗", "spec": "颗（三颗起发）", "price": 20, "stock": 9999, "category": "山禾二仓"},
+    {"name": "悦刻积木2.2w", "spec": "支", "price": 70, "stock": 9999, "category": "山禾二仓"},
+    {"name": "悦刻积木3.5w", "spec": "支", "price": 75, "stock": 9999, "category": "山禾二仓"},
+    {"name": "雪茄二代板砖", "spec": "支", "price": 57, "stock": 9999, "category": "山禾二仓"},
+    {"name": "雪茄鸭嘴兽x", "spec": "支", "price": 52, "stock": 9999, "category": "山禾二仓"},
+    {"name": "悦刻lnfinity2plus", "spec": "支", "price": 175, "stock": 9999, "category": "山禾二仓"},
+    # --- 老马仓 (7) ---
+    {"name": "黑条", "spec": "支", "price": 20, "stock": 9999, "category": "老马仓"},
+    {"name": "鸭嘴兽", "spec": "支", "price": 27, "stock": 9999, "category": "老马仓"},
+    {"name": "冰爆", "spec": "支", "price": 30, "stock": 9999, "category": "老马仓"},
+    {"name": "ub", "spec": "支", "price": 21, "stock": 9999, "category": "老马仓"},
+    {"name": "6代", "spec": "支", "price": 39, "stock": 9999, "category": "老马仓"},
+    {"name": "高纬", "spec": "支", "price": 45, "stock": 9999, "category": "老马仓"},
+    {"name": "冰熊2w", "spec": "支", "price": 46, "stock": 9999, "category": "老马仓"},
 ]
 
 
@@ -131,6 +680,14 @@ def init_db():
         cols = {r["name"] for r in c.execute("PRAGMA table_info(orders)").fetchall()}
         if "tracking_no" not in cols:
             c.execute("ALTER TABLE orders ADD COLUMN tracking_no TEXT DEFAULT ''")
+        # meta 表：记录种子数据版本，版本变化时用最新真实商品重建（不动订单/余额）
+        c.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+        SEED_VERSION = "20251218-channel-all-warehouses-v4"
+        cur_ver = c.execute("SELECT value FROM meta WHERE key='seed_version'").fetchone()
+        if not cur_ver or cur_ver["value"] != SEED_VERSION:
+            # 版本升级：用最新真实商品清单整体重建商品表（订单/余额/充值记录不受影响）
+            c.execute("DELETE FROM products")
+            c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('seed_version',?)", (SEED_VERSION,))
         count = c.execute("SELECT COUNT(*) FROM products").fetchone()[0]
         if count == 0 and SEED_PRODUCTS:
             for p in SEED_PRODUCTS:
@@ -336,29 +893,29 @@ def import_products(rows, replace=False):
 
 
 def upsert_products(rows, category=None):
-    """按名称同步商品：同名则更新价格/规格/库存并重新上架，新名则插入。
+    """按「名称+分类」同步商品：同一仓库内同名则更新，不同仓库各自独立。
     rows 为 (名称,规格,价格,库存[,分类]) 元组。返回 (新增数, 更新数)。"""
     added = updated = 0
     with _lock, _conn() as c:
         for row in rows:
             name, spec, price, stock = row[0], row[1], row[2], row[3]
-            cat = row[4] if len(row) > 4 else (category or "默认")
+            cat = str(row[4]).strip() if len(row) > 4 and str(row[4]).strip() else (category or "默认")
             name = str(name).strip()
             if not name:
                 continue
             existing = c.execute(
-                "SELECT id FROM products WHERE name=?", (name,)
+                "SELECT id FROM products WHERE name=? AND category=?", (name, cat)
             ).fetchone()
             if existing:
                 c.execute(
-                    "UPDATE products SET spec=?,price=?,stock=?,category=?,active=1 WHERE id=?",
-                    (str(spec).strip(), float(price), int(stock), str(cat).strip(), existing["id"]),
+                    "UPDATE products SET spec=?,price=?,stock=?,active=1 WHERE id=?",
+                    (str(spec).strip(), float(price), int(stock), existing["id"]),
                 )
                 updated += 1
             else:
                 c.execute(
                     "INSERT INTO products(name,spec,price,stock,category,active) VALUES(?,?,?,?,?,1)",
-                    (name, str(spec).strip(), float(price), int(stock), str(cat).strip()),
+                    (name, str(spec).strip(), float(price), int(stock), cat),
                 )
                 added += 1
     return added, updated
@@ -518,41 +1075,76 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ------------------------------------------------------------
 # 匹配形如「品名  数字/单位」的商品行，价格支持小数，单位后允许括号备注
 _CHANNEL_ITEM_RE = re.compile(
-    r"^\s*(?P<name>.+?)\s{1,}(?P<price>\d+(?:\.\d+)?)\s*/\s*(?P<unit>[支颗盒瓶个条罐])\s*(?P<note>[（(].*)?$"
+    r"^\s*(?P<name>.+?)\s{1,}(?P<price>\d+(?:\.\d+)?)\s*/?\s*"
+    r"(?P<unit>支|颗|盒|瓶|个|条|罐|套|靠|粒|只|包)\s*(?P<note>.*)?$"
 )
-# 匹配分类标题行，如「彩虹仓：韵达7」「卡卡仓: 京东12」
-_CHANNEL_CAT_RE = re.compile(r"^\s*(?P<cat>[^\s:：]{1,10}[仓柜库区])\s*[:：]")
+# 明显是说明/公告的行，不当作商品
+_CHANNEL_SKIP_PREFIX = ("http", "@", "⚠", "❗", "❕", "🔈", "禁区", "快递", "偏远",
+                        "备注", "如发现", "各位老板", "正品", "扫码", "结u", "库存", "下单", "代理", "限")
+# 匹配「品名  数字/单位」的商品行（见下方 _CHANNEL_ITEM_RE）
+
+# 去除行首的 emoji / 空白 / 装饰符号，用于识别仓库标题
+_EMOJI_STRIP_RE = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u2B00-\u2BFF\u2190-\u21FF"
+    "\u3000\s\[\]【】※·•\-—_=+*#]+"
+)
 
 
-def parse_channel_text(text):
+def _match_warehouse(line):
+    """判断一行是否为仓库标题，返回规范化仓库名；否则返回 None。
+    支持：😉宾利仓、😴哈夫克、彩虹仓：韵达7、【彩虹仓】 等多种写法。
+    """
+    cleaned = _EMOJI_STRIP_RE.sub("", line)
+    cleaned = re.sub(r"[:：].*$", "", cleaned).strip()  # 去掉冒号后的快递说明
+    if not cleaned or len(cleaned) > 18:
+        return None
+    # 1) 精确匹配内置仓库名
+    for w in WAREHOUSES:
+        if cleaned == w or cleaned.replace(" ", "") == w.replace(" ", ""):
+            return w
+    # 2) 内置仓库名出现在行里（如「宾利仓 韵达7」）
+    for w in WAREHOUSES:
+        if w in cleaned:
+            return w
+    # 3) 通用兜底：任意以 仓/库/柜/区/系列 结尾的短标题
+    if re.search(r"(仓|库|柜|区|系列)\d*$", cleaned) and len(cleaned) <= 16:
+        return cleaned
+    return None
+
+
+def parse_channel_text(text, default_category="频道商品"):
     """从频道文本解析商品，返回 [(名称,规格,价格,库存,分类), ...]。"""
     rows = []
-    category = "频道商品"
+    category = default_category
     for line in (text or "").splitlines():
         line = line.rstrip()
         if not line.strip():
             continue
-        cm = _CHANNEL_CAT_RE.match(line)
-        if cm:
-            category = cm.group("cat").strip()
-            continue
+        # 商品行优先（含「数字/单位」），避免把「a38 50/支」误判为标题
         m = _CHANNEL_ITEM_RE.match(line)
-        if not m:
+        if m:
+            name = m.group("name").strip()
+            if not name or name.startswith(_CHANNEL_SKIP_PREFIX):
+                continue
+            price = float(m.group("price"))
+            unit = m.group("unit")
+            note = (m.group("note") or "").strip()
+            spec = f"{unit}{note}" if note else unit
+            rows.append((name, spec, price, 9999, category))
             continue
-        name = m.group("name").strip()
-        # 跳过明显是说明/网址/纯符号的行
-        if not name or name.startswith(("http", "@", "⚠", "❗", "禁区", "快递")):
-            continue
-        price = float(m.group("price"))
-        unit = m.group("unit")
-        note = (m.group("note") or "").strip()
-        spec = f"{unit}{note}" if note else unit
-        rows.append((name, spec, price, 9999, category))
+        # 非商品行：尝试当作仓库标题
+        wh = _match_warehouse(line)
+        if wh:
+            category = wh
     return rows
 
 
 async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """频道新消息：自动解析商品清单并同步到价格表。"""
+    """频道新消息：自动解析商品清单并同步到价格表。
+
+    一条消息里用「彩虹仓：」「卡卡仓：」等标题行区分多个仓库；
+    若没有标题行，则用频道名作为默认仓库。同名商品在不同仓库各自独立。
+    """
     if not AUTO_SYNC_CHANNEL:
         return
     chat = update.effective_chat
@@ -560,8 +1152,16 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if CHANNEL_USERNAME:
         want = str(CHANNEL_USERNAME).lstrip("@").lower()
         got = (getattr(chat, "username", "") or "").lower()
-        if got and got != want:
+        cid = str(getattr(chat, "id", ""))
+        if got and got != want and cid != want:
             return
+    # 无标题行时的默认仓库名
+    warehouse = (
+        getattr(chat, "title", "")
+        or ("@" + getattr(chat, "username", "") if getattr(chat, "username", "") else "")
+        or "频道商品"
+    ).strip()
+
     text = None
     if update.channel_post:
         text = update.channel_post.text or update.channel_post.caption
@@ -569,15 +1169,16 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text = update.edited_channel_post.text or update.edited_channel_post.caption
     if not text:
         return
-    rows = parse_channel_text(text)
+    rows = parse_channel_text(text, default_category=warehouse)
     if not rows:
         return
     added, updated = upsert_products(rows)
-    logger.info("频道同步：新增 %d，更新 %d", added, updated)
+    cats = sorted({r[4] for r in rows})
+    logger.info("频道同步：新增 %d，更新 %d，仓库 %s", added, updated, cats)
     await notify_admins(
         context,
         f"📥 已从频道同步商品清单：\n新增 {added} 件，更新 {updated} 件。\n"
-        f"客户现在查询价格即可看到最新商品。",
+        f"涉及仓库：{'、'.join(cats)}\n客户现在查询价格即可看到最新商品。",
     )
 
 
