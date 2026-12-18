@@ -20,7 +20,7 @@ def _parse_ids(raw):
 # ============================================================
 
 # 1. Telegram Bot Token
-BOT_TOKEN = "9218978695:AAFpekvT8wUDVIdcStTFba2nw7P0rO5SWes"
+BOT_TOKEN = "9218978695:AAEV6iiWNKOAjmFQpNVKoxAO0b3oU1-Pd8Y"
 
 # 2. 管理员 Telegram 数字 ID（多个用逗号分隔）
 ADMIN_IDS = [8795837520]
