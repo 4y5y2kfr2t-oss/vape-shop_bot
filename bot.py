@@ -65,7 +65,16 @@ RECHARGE_TIP = os.getenv(
     "转账后请提交交易哈希（TXID）或付款截图，管理员核对后到账。",
 )
 LOW_STOCK_THRESHOLD = int(os.getenv("LOW_STOCK_THRESHOLD", "5"))
-DB_PATH = os.getenv("DB_PATH", "shop.db")
+# 数据持久化：优先用显式 DB_PATH；否则若 Railway 挂载了 Volume，自动把数据库放进 Volume；
+# 都没有才用本地 shop.db（本地文件在 Railway 重新部署后会丢失）。
+_db_path_env = os.getenv("DB_PATH", "").strip()
+_volume_mount = os.getenv("RAILWAY_VOLUME_MOUNT_PATH", "").strip()
+if _db_path_env:
+    DB_PATH = _db_path_env
+elif _volume_mount:
+    DB_PATH = os.path.join(_volume_mount, "shop.db")
+else:
+    DB_PATH = "shop.db"
 
 AUTO_SYNC_CHANNEL = _env_bool("AUTO_SYNC_CHANNEL", True)
 CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "xiaoxiaoUUUUU").strip().lstrip("@") or "xiaoxiaoUUUUU"
