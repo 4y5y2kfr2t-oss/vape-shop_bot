@@ -1088,7 +1088,7 @@ M_PRICE = "💰 价格查询"
 M_STOCK = "📦 实时库存"
 M_CONTACT = "📞 联系客服"
 M_RECHARGE = "💵 充值"
-M_ORDER = "🛒 立即下单"
+M_ORDER = "🛒 快捷下单"
 M_QR = "🔍 查件二维码"
 MENU_LABELS = {M_PRICE, M_STOCK, M_CONTACT, M_RECHARGE, M_ORDER, M_QR}
 
@@ -1191,8 +1191,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "使用说明：\n\n"
         "1. 点击「💵 充值」获取 USDT 收款地址，转账后提交交易哈希或付款截图。\n"
         "2. 管理员审核通过后，余额自动到账。\n"
-        "3. 点击「🛒 立即下单」选择商品、填写数量和收货信息，确认后扣款下单。\n"
-        "   也可以直接发消息快捷下单，格式：\n"
+        "3. 点击「🛒 快捷下单」后，直接按下面格式发送订单即可：\n"
         "   姓名 手机号\n"
         "   收货地址\n"
         "   商品名：口味×数量\n"
@@ -1201,8 +1200,11 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "   张三 13800138000\n"
         "   北京市朝阳区建国路88号\n"
         "   冰爆：草莓×1\n"
+        "   冰熊：原味×2\n"
+        "   高维：葡萄×1\n"
         "   宾利仓\n"
-        "4. 余额不足时会提示先充值。\n\n"
+        "4. 机器人会先显示订单确认，点「确认下单」后扣款。\n"
+        "5. 余额不足时会提示先充值。\n\n"
         "查询自己的订单：/myorders\n\n"
         "管理员命令：/admin /addproduct /addbalance /import /stock /price /orders /ship /recharges /lowstock /setqr /delqr /setordergroup\n"
         "取消当前操作：/cancel"
@@ -2167,14 +2169,30 @@ def _order_categories_view(uid):
 
 
 async def order_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """快捷下单入口：提示客人按固定格式发送订单文本。"""
     products = get_products(active_only=True)
     if not products:
         await msg(update).reply_text("暂时没有商品可下单，请联系客服。", reply_markup=main_menu())
         return ConversationHandler.END
-    context.user_data["order"] = {}
-    text, markup = _order_categories_view(update.effective_user.id)
-    await msg(update).reply_text(text, reply_markup=markup)
-    return ORDER_PRODUCT
+    context.user_data.pop("order", None)
+    await msg(update).reply_text(
+        "🛒 快捷下单\n\n"
+        "请直接按下面格式发送订单：\n"
+        "姓名 手机号\n"
+        "收货地址\n"
+        "商品名：口味×数量\n"
+        "仓库名\n\n"
+        "例如：\n"
+        "张三 13800138000\n"
+        "北京市朝阳区建国路88号\n"
+        "冰爆：草莓×1\n"
+        "冰熊：原味×2\n"
+        "高维：葡萄×1\n"
+        "宾利仓\n\n"
+        "发送后机器人会自动核对商品、库存和余额，并显示订单确认。",
+        reply_markup=main_menu(),
+    )
+    return ConversationHandler.END
 
 
 async def order_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -3291,7 +3309,7 @@ def build_app() -> Application:
     conv = ConversationHandler(
         entry_points=[
             MessageHandler(filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE & filters.Regex(r"^💵 充值$"), recharge_start),
-            MessageHandler(filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE & filters.Regex(r"^🛒 立即下单$"), order_start),
+            MessageHandler(filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE & filters.Regex(r"^🛒 (立即|快捷)下单$"), order_start),
             CommandHandler("recharge", recharge_start, filters=filters.ChatType.PRIVATE),
             CommandHandler("order", order_start, filters=filters.ChatType.PRIVATE),
         ],
