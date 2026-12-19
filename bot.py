@@ -1,73 +1,69 @@
 # -*- coding: utf-8 -*-
-"""Telegram 自助下单机器人 —— 单文件部署版（适用于 Railway）
+"""Telegram 自助下单机器人（安全配置版）。
 
-配置全部通过环境变量提供（BOT_TOKEN / ADMIN_IDS / USDT_ADDRESS / DB_PATH）。
+敏感配置仅从环境变量读取；不要将真实 Token、收款地址或管理员 ID 提交到 Git。
 """
-
-# -*- coding: utf-8 -*-
-"""配置文件：优先读取环境变量（Railway 等平台），未设置时使用本地默认值。"""
 import os
-import json
+from decimal import Decimal, InvalidOperation
 
 
 def _parse_ids(raw):
     return [int(x.strip()) for x in raw.split(",") if x.strip().isdigit()]
 
 
-# ============================================================
-# 配置：全部写死，不读取任何环境变量。
-# 无论 Railway 上是否有/残留什么环境变量，都不影响启动，彻底避免配置丢失导致崩溃。
-# ============================================================
+def _env_bool(name, default=False):
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
-# 1. Telegram Bot Token
-BOT_TOKEN = "9218978695:AAEV6iiWNKOAjmFQpNVKoxAO0b3oU1-Pd8Y"
 
-# 2. 管理员 Telegram 数字 ID（多个用逗号分隔）
-ADMIN_IDS = [8795837520]
+def parse_money(value, minimum=0, maximum=1_000_000):
+    """把用户输入转换为有限、保留两位小数的金额。"""
+    try:
+        amount = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        raise ValueError("金额格式不正确")
+    if not amount.is_finite():
+        raise ValueError("金额格式不正确")
+    if amount < Decimal(str(minimum)) or amount > Decimal(str(maximum)):
+        raise ValueError(f"金额必须在 {minimum} 到 {maximum} 之间")
+    return float(amount.quantize(Decimal("0.01")))
 
-# 3. 客服联系方式（客户点击「📞 联系客服」时看到的内容）
-CUSTOMER_SERVICE_TEXT = (
-    "📞 客服联系方式\n\n"
-    "① 老板微信/Telegram：@xiaous888\n"
-    "② 下单客服1号：@xiaouVape_bot（双向）\n\n"
-    "服务时间：09:00 - 22:00\n\n"
-    "下单/充值遇到问题，请把订单号或充值单号发给客服。"
+
+def parse_quantity(value, maximum=10000):
+    try:
+        qty = int(str(value).strip())
+    except (TypeError, ValueError):
+        raise ValueError("数量必须是整数")
+    if qty <= 0 or qty > maximum:
+        raise ValueError(f"数量必须在 1 到 {maximum} 之间")
+    return qty
+
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+ADMIN_IDS = _parse_ids(os.getenv("ADMIN_IDS", ""))
+CUSTOMER_SERVICE_TEXT = os.getenv(
+    "CUSTOMER_SERVICE_TEXT", "📞 客服联系方式\n\n请通过店铺公示的客服渠道联系我们。"
 )
-
-# 下单提醒（客户下单确认时展示）
-ORDER_REMINDER = (
-    "⚠️ 下单提醒\n"
-    "如发现举报快递，代理不能解决，取消合作\n\n"
-    "各位老板一定要提醒客户，拆箱时录制一镜到底完整拆箱视频！漏发！错发！需提供完整一镜到底拆箱视频！\n"
-    "正品无售后 ⚠️不支持拦截，介意勿下"
+ORDER_REMINDER = os.getenv(
+    "ORDER_REMINDER",
+    "⚠️ 下单前请确认商品、数量和收货信息；如有疑问请先联系客服。",
 )
-
-# 4. USDT 充值设置
-USDT_NETWORK = "TRC20（波场）"
-USDT_ADDRESS = "TAHsA7jRc7NvN3Bx5zUYAwDDMW88888888"
-MIN_RECHARGE = 1.0
-RECHARGE_TIP = (
-    "💵 手续费说明：扫码支付需加收 4% 手续费（如 100×1.04=104，小数点后四舍五入）；"
-    "推荐直接用 USDT 按当天汇率结账。\n"
-    "转账后请粘贴交易哈希（TXID）或发送付款截图，管理员核对后余额自动到账。"
+USDT_NETWORK = os.getenv("USDT_NETWORK", "TRC20（波场）")
+USDT_ADDRESS = os.getenv("USDT_ADDRESS", "").strip()
+MIN_RECHARGE = float(os.getenv("MIN_RECHARGE", "1"))
+MAX_RECHARGE = float(os.getenv("MAX_RECHARGE", "100000"))
+RECHARGE_TIP = os.getenv(
+    "RECHARGE_TIP",
+    "转账后请提交交易哈希（TXID）或付款截图，管理员核对后到账。",
 )
-LOW_STOCK_THRESHOLD = 5
+LOW_STOCK_THRESHOLD = int(os.getenv("LOW_STOCK_THRESHOLD", "5"))
+DB_PATH = os.getenv("DB_PATH", "shop.db")
 
-# 5. 数据库文件路径（相对路径，避免 /data 目录在无持久化卷时不可写导致崩溃）
-DB_PATH = "shop.db"
-
-# 7. 仓库价格自动同步：
-#    把机器人设为频道 @xiaovape888 的管理员，频道里发价格清单即自动更新。
-#    一条消息里可以用「彩虹仓：」「卡卡仓：」等标题分多个仓库，
-#    客户点「价格查询」时按仓库分组显示。
-#    CHANNEL_USERNAME 留空 = 同步机器人所在的所有频道。
-AUTO_SYNC_CHANNEL = True
-CHANNEL_USERNAME = "@xiaoxiaoUUUUU"
-
-# 8. 下单群（客人下单后自动把订单发到群里；留空 = 自动识别）
-#    用法：把机器人拉进「下单群」，机器人会自动绑定该群并给管理员发确认消息。
-#    也可在群里发 /setordergroup 手动绑定，或发 /setordergroup -1001234567890 指定群 id。
-ORDER_GROUP_CHAT_ID = ""
+AUTO_SYNC_CHANNEL = _env_bool("AUTO_SYNC_CHANNEL", True)
+CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "").strip()
+ORDER_GROUP_CHAT_ID = os.getenv("ORDER_GROUP_CHAT_ID", "").strip()
 
 # 你的真实仓库清单（频道里发的仓库标题）。机器人按这些名字归类商品。
 WAREHOUSES = [
@@ -635,6 +631,8 @@ _lock = threading.Lock()
 def _conn():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA foreign_keys=ON")
     try:
         yield conn
         conn.commit()
@@ -651,6 +649,7 @@ def init_db():
     if parent:
         os.makedirs(parent, exist_ok=True)
     with _conn() as c:
+        c.execute("PRAGMA journal_mode=WAL")
         c.executescript("""
         CREATE TABLE IF NOT EXISTS users (
             user_id     INTEGER PRIMARY KEY,
@@ -693,14 +692,10 @@ def init_db():
         cols = {r["name"] for r in c.execute("PRAGMA table_info(orders)").fetchall()}
         if "tracking_no" not in cols:
             c.execute("ALTER TABLE orders ADD COLUMN tracking_no TEXT DEFAULT ''")
-        # meta 表：记录种子数据版本，版本变化时用最新真实商品重建（不动订单/余额）
+        # 仅首次空库写入种子商品；升级代码绝不删除已有商品、库存或订单。
         c.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
         SEED_VERSION = "20251218-channel-all-warehouses-v4"
-        cur_ver = c.execute("SELECT value FROM meta WHERE key='seed_version'").fetchone()
-        if not cur_ver or cur_ver["value"] != SEED_VERSION:
-            # 版本升级：用最新真实商品清单整体重建商品表（订单/余额/充值记录不受影响）
-            c.execute("DELETE FROM products")
-            c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('seed_version',?)", (SEED_VERSION,))
+        c.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('seed_version',?)", (SEED_VERSION,))
         count = c.execute("SELECT COUNT(*) FROM products").fetchone()[0]
         if count == 0 and SEED_PRODUCTS:
             for p in SEED_PRODUCTS:
@@ -814,7 +809,20 @@ def toggle_product(pid):
 
 # ---------- 充值 ----------
 def create_recharge(user_id, amount, txid, proof_file_id=None):
-    with _conn() as c:
+    amount = parse_money(amount, minimum=MIN_RECHARGE, maximum=MAX_RECHARGE)
+    txid = (txid or "").strip()
+    if not txid:
+        raise ValueError("请填写交易哈希或发送付款截图")
+    if len(txid) > 256:
+        raise ValueError("凭证过长，请控制在 256 个字符以内")
+    with _lock, _conn() as c:
+        c.execute("INSERT OR IGNORE INTO users(user_id) VALUES(?)", (user_id,))
+        if txid != "（用户发送了付款截图）":
+            duplicate = c.execute(
+                "SELECT id FROM recharge_requests WHERE txid=? AND status='pending'", (txid,)
+            ).fetchone()
+            if duplicate:
+                raise ValueError(f"该交易哈希已提交过（充值单 #{duplicate['id']}）")
         cur = c.execute(
             "INSERT INTO recharge_requests(user_id,amount,txid,proof_file_id) VALUES(?,?,?,?)",
             (user_id, amount, txid, proof_file_id),
@@ -841,6 +849,7 @@ def decide_recharge(rid, decision, admin_id):
         r = c.execute("SELECT * FROM recharge_requests WHERE id=?", (rid,)).fetchone()
         if not r or r["status"] != "pending":
             return None
+        c.execute("INSERT OR IGNORE INTO users(user_id) VALUES(?)", (r["user_id"],))
         if decision == "approved":
             c.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (r["amount"], r["user_id"]))
         c.execute(
@@ -854,6 +863,10 @@ def decide_recharge(rid, decision, admin_id):
 # ---------- 订单 ----------
 def place_order(user_id, pid, qty, shipping, flavor=""):
     """原子操作：校验余额和库存 -> 扣款 -> 减库存 -> 生成订单。"""
+    try:
+        qty = parse_quantity(qty)
+    except ValueError as exc:
+        return False, str(exc)
     with _lock, _conn() as c:
         p = c.execute("SELECT * FROM products WHERE id=? AND active=1", (pid,)).fetchone()
         if not p:
@@ -888,6 +901,11 @@ def place_order_multi(user_id, lines, shipping):
     """
     if not lines:
         return False, {"error": "没有商品"}
+    try:
+        for ln in lines:
+            ln["qty"] = parse_quantity(ln.get("qty"))
+    except ValueError as exc:
+        return False, {"error": str(exc)}
     with _lock, _conn() as c:
         merged = {}
         for ln in lines:
@@ -1370,13 +1388,24 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
             wh = _match_warehouse(line)
             if wh and wh not in whs:
                 whs.append(wh)
-        # 兜底：图与文字清单分开发、或编辑换图时配文没写仓库名 →
-        # 自动关联到最近一次同步涉及的仓库，适配"编辑换图"的更新习惯
+        # 记住频道消息与仓库的对应关系。每天编辑同一条旧消息换图时，
+        # 即使配文不变或没写仓库名，也沿用第一次建立的映射。
+        message_id = getattr(post, "message_id", None)
+        mapping_key = f"stock_message_cats_{message_id}" if message_id is not None else ""
+        if not whs and mapping_key:
+            mapped = get_meta(mapping_key) or ""
+            whs = [w for w in mapped.split("|") if w]
+        # 首次收到无仓库名图片时，仅在最近同步只有一个仓库时自动关联。
         if not whs:
             last = get_meta("last_sync_cats") or ""
-            whs = [w for w in last.split("|") if w]
+            last_cats = [w for w in last.split("|") if w]
+            if len(last_cats) == 1:
+                whs = last_cats
+        if mapping_key and whs:
+            set_meta(mapping_key, "|".join(whs))
         for wh in whs:
             set_meta(f"stock_image_{wh}", fid)
+            set_meta(f"stock_image_at_{wh}", now_cn())
         is_edit = bool(getattr(update, "edited_channel_post", None))
         logger.info("频道库存原图已保存：%s，涉及仓库 %s（%s）", fid[:12], whs, "编辑" if is_edit else "新发")
         await notify_admins(
@@ -1399,14 +1428,12 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
         names = [r[0] for r in rows if r[4] == cat]
         if len(names) >= 3:
             out_marked += mark_out_of_stock_except(cat, names)
+    # 文字清单更新后，旧频道图片不再代表最新库存；若本条消息本身带图则保留新图。
+    if not post.photo:
+        clear_stock_image_cache(cats)
     set_meta("stock_synced_at", now_cn())
-    # 记录最近一次同步涉及的仓库，供「编辑换图但配文无仓库名」时兜底关联
-    prev = get_meta("last_sync_cats") or ""
-    merged = [w for w in prev.split("|") if w]
-    for c in cats:
-        if c not in merged:
-            merged.append(c)
-    set_meta("last_sync_cats", "|".join(merged))
+    # 只记录本次同步的仓库，避免历史仓库被错误关联到后续新图片。
+    set_meta("last_sync_cats", "|".join(cats))
     logger.info("频道同步：新增 %d，更新 %d，缺货 %d，仓库 %s", added, updated, out_marked, cats)
     await notify_admins(
         context,
@@ -1638,6 +1665,14 @@ def del_qr_config(cat):
         c.execute("DELETE FROM meta WHERE key=?", (f"qr:{cat}",))
 
 
+def clear_stock_image_cache(categories):
+    """文字库存更新后清除旧图缓存，避免客人继续看到上一次的图片。"""
+    with _conn() as c:
+        for cat in categories:
+            c.execute("DELETE FROM meta WHERE key=?", (f"stock_image_{cat}",))
+            c.execute("DELETE FROM meta WHERE key=?", (f"stock_image_at_{cat}",))
+
+
 def make_qr_png(data: str):
     """把文本/链接生成二维码 PNG（内存），用于直接发送。"""
     import qrcode
@@ -1843,17 +1878,19 @@ async def delqr_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------- 实时库存图片 ----------
+from functools import lru_cache
+
 _STOCK_FONT_CANDIDATES = [
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "stock_font.otf"),
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 ]
 
 
+@lru_cache(maxsize=16)
 def _stock_font(size):
-    """加载中文字体（优先使用随代码上传的 stock_font.otf）。"""
+    """加载中文字体；找不到时明确报错，避免生成中文方框图片。"""
     from PIL import ImageFont
     for path in _STOCK_FONT_CANDIDATES:
         try:
@@ -1862,7 +1899,9 @@ def _stock_font(size):
             return ImageFont.truetype(path, size)
         except Exception:
             continue
-    return ImageFont.load_default()
+    raise RuntimeError(
+        "未找到中文字体，请确认 stock_font.otf 与 bot.py 在同一目录"
+    )
 
 
 def render_stock_image(cat, items, synced=""):
@@ -1994,7 +2033,7 @@ async def stock_warehouse_callback(update: Update, context: ContextTypes.DEFAULT
     if saved:
         await context.bot.send_photo(
             chat_id, photo=saved,
-            caption=f"📦 【{cat}】频道库存原图（{get_meta('channel_stock_at') or '最近更新'}）",
+            caption=f"📦 【{cat}】频道库存原图（{get_meta(f'stock_image_at_{cat}') or get_meta('channel_stock_at') or '最近更新'}）",
             reply_markup=main_menu(),
         )
         return
@@ -2043,14 +2082,12 @@ async def recharge_amount(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("请先完成充值填写，或发送 /cancel 取消。")
         return RECHARGE_AMOUNT
     try:
-        amount = float(text)
-    except ValueError:
-        await update.message.reply_text("金额格式不对，请只输入数字，例如 50：")
+        amount = parse_money(text, minimum=MIN_RECHARGE, maximum=MAX_RECHARGE)
+    except ValueError as exc:
+        await update.message.reply_text(f"{exc}，请重新输入：")
         return RECHARGE_AMOUNT
-    if amount < MIN_RECHARGE:
-        await update.message.reply_text(f"最低充值 {MIN_RECHARGE:.2f} USDT，请重新输入：")
-        return RECHARGE_AMOUNT
-    context.user_data["recharge_amount"] = round(amount, 2)
+    ensure_user(update.effective_user.id, update.effective_user.username or "")
+    context.user_data["recharge_amount"] = amount
     await update.message.reply_text(
         "请发送转账哈希（TXID）或备注；也可以直接发送付款截图。\n"
         "发送 /cancel 可取消。"
@@ -2071,7 +2108,11 @@ async def recharge_txid(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("请发送交易哈希或付款截图，或 /cancel 取消。")
             return RECHARGE_TXID
 
-    rid = create_recharge(uid, amount, txid, proof)
+    try:
+        rid = create_recharge(uid, amount, txid, proof)
+    except ValueError as exc:
+        await update.message.reply_text(f"提交失败：{exc}")
+        return RECHARGE_TXID
     uname = update.effective_user.username or update.effective_user.first_name
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ 通过", callback_data=f"adm_appr:{rid}"),
@@ -2101,24 +2142,28 @@ async def recharge_txid(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============================================================
 # 下单流程
 # ============================================================
+def _order_categories_view(uid):
+    products = get_products(active_only=True)
+    categories = sorted({p["category"] for p in products})
+    buttons = [
+        [InlineKeyboardButton(cat, callback_data=f"ord_cat:{idx}:0")]
+        for idx, cat in enumerate(categories)
+    ]
+    buttons.append([InlineKeyboardButton("❌ 取消", callback_data="ord_cancel")])
+    return (
+        f"当前余额：{get_balance(uid):.2f} RMB\n\n请选择仓库/分类：",
+        InlineKeyboardMarkup(buttons),
+    )
+
+
 async def order_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     products = get_products(active_only=True)
     if not products:
         await msg(update).reply_text("暂时没有商品可下单，请联系客服。", reply_markup=main_menu())
         return ConversationHandler.END
     context.user_data["order"] = {}
-    buttons = [
-        [InlineKeyboardButton(
-            f"{p['name']}（{p['price']:.2f} RMB）",
-            callback_data=f"ord_sel:{p['id']}",
-        )]
-        for p in products
-    ]
-    buttons.append([InlineKeyboardButton("❌ 取消", callback_data="ord_cancel")])
-    await msg(update).reply_text(
-        f"当前余额：{get_balance(update.effective_user.id):.2f} RMB\n\n请选择商品：",
-        reply_markup=InlineKeyboardMarkup(buttons),
-    )
+    text, markup = _order_categories_view(update.effective_user.id)
+    await msg(update).reply_text(text, reply_markup=markup)
     return ORDER_PRODUCT
 
 
@@ -2129,6 +2174,44 @@ async def order_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
         await q.edit_message_text("已取消下单。")
         return ConversationHandler.END
+    if q.data == "ord_cats":
+        text, markup = _order_categories_view(update.effective_user.id)
+        await q.edit_message_text(text, reply_markup=markup)
+        return ORDER_PRODUCT
+    if q.data.startswith("ord_cat:"):
+        try:
+            _, cat_idx_raw, page_raw = q.data.split(":", 2)
+            cat_idx, page = int(cat_idx_raw), int(page_raw)
+        except (ValueError, TypeError):
+            await q.answer("分类参数无效", show_alert=True)
+            return ORDER_PRODUCT
+        categories = sorted({p["category"] for p in get_products(active_only=True)})
+        if cat_idx < 0 or cat_idx >= len(categories):
+            await q.answer("分类不存在", show_alert=True)
+            return ORDER_PRODUCT
+        category = categories[cat_idx]
+        products = [p for p in get_products(active_only=True) if p["category"] == category]
+        page_size = 20
+        pages = max(1, (len(products) + page_size - 1) // page_size)
+        page = max(0, min(page, pages - 1))
+        chunk = products[page * page_size:(page + 1) * page_size]
+        buttons = [[InlineKeyboardButton(
+            f"{p['name']}（{p['price']:.2f} RMB）", callback_data=f"ord_sel:{p['id']}"
+        )] for p in chunk]
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton("⬅️ 上一页", callback_data=f"ord_cat:{cat_idx}:{page-1}"))
+        if page + 1 < pages:
+            nav.append(InlineKeyboardButton("下一页 ➡️", callback_data=f"ord_cat:{cat_idx}:{page+1}"))
+        if nav:
+            buttons.append(nav)
+        buttons.append([InlineKeyboardButton("🔙 返回分类", callback_data="ord_cats")])
+        buttons.append([InlineKeyboardButton("❌ 取消", callback_data="ord_cancel")])
+        await q.edit_message_text(
+            f"【{category}】共 {len(products)} 种，第 {page + 1}/{pages} 页\n请选择商品：",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        return ORDER_PRODUCT
     pid = int(q.data.split(":")[1])
     p = get_product(pid)
     if not p or not p["active"]:
@@ -2873,11 +2956,19 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if data == "adm_products":
+    if data == "adm_products" or data.startswith("adm_products:"):
+        try:
+            page = int(data.split(":", 1)[1]) if ":" in data else 0
+        except ValueError:
+            page = 0
         products = get_products(active_only=False)
-        lines = ["商品列表：", ""]
+        page_size = 15
+        pages = max(1, (len(products) + page_size - 1) // page_size)
+        page = max(0, min(page, pages - 1))
+        chunk = products[page * page_size:(page + 1) * page_size]
+        lines = [f"商品列表（第 {page + 1}/{pages} 页）：", ""]
         buttons = []
-        for p in products:
+        for p in chunk:
             state = "上架" if p["active"] else "下架"
             lines.append(
                 f"#{p['id']} {p['name']} | {p['price']:.2f} RMB | "
@@ -2887,6 +2978,13 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 InlineKeyboardButton(f"改库存 #{p['id']}", callback_data=f"adm_stock:{p['id']}"),
                 InlineKeyboardButton(f"上架/下架 #{p['id']}", callback_data=f"adm_toggle:{p['id']}"),
             ])
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton("⬅️ 上一页", callback_data=f"adm_products:{page-1}"))
+        if page + 1 < pages:
+            nav.append(InlineKeyboardButton("下一页 ➡️", callback_data=f"adm_products:{page+1}"))
+        if nav:
+            buttons.append(nav)
         buttons.append([InlineKeyboardButton("🔙 返回", callback_data="adm_back")])
         await q.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
         return
@@ -2902,19 +3000,9 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         pid = int(data.split(":")[1])
         toggle_product(pid)
         await q.answer("已切换上架状态")
-        products = get_products(active_only=False)
-        lines = ["商品列表：", ""]
-        for p in products:
-            state = "上架" if p["active"] else "下架"
-            lines.append(f"#{p['id']} {p['name']} | {p['price']:.2f} | 库存 {p['stock']} | {state}")
-        buttons = []
-        for p in products:
-            buttons.append([
-                InlineKeyboardButton(f"改库存 #{p['id']}", callback_data=f"adm_stock:{p['id']}"),
-                InlineKeyboardButton(f"上架/下架 #{p['id']}", callback_data=f"adm_toggle:{p['id']}"),
-            ])
-        buttons.append([InlineKeyboardButton("🔙 返回", callback_data="adm_back")])
-        await q.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
+        await q.edit_message_text("已切换上架状态。", reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔙 返回商品列表", callback_data="adm_products:0")]
+        ]))
         return
 
     if data == "adm_addbal":
@@ -2945,7 +3033,7 @@ async def addbalance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         parts = update.message.text.split(None, 3)
         uid = int(parts[1])
-        amount = float(parts[2])
+        amount = parse_money(parts[2], minimum=-1_000_000, maximum=1_000_000)
         note = parts[3].strip() if len(parts) > 3 else ""
     except Exception:
         await update.message.reply_text(
@@ -2988,7 +3076,9 @@ async def addproduct_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         raw = update.message.text.split(" ", 1)[1]
         name, spec, price, stock, category = [x.strip() for x in raw.split("|")]
-        pid = add_product(name, spec, float(price), int(stock), category)
+        price = parse_money(price, minimum=0.01)
+        stock = parse_quantity(stock, maximum=1_000_000)
+        pid = add_product(name, spec, price, stock, category)
         await update.message.reply_text(f"✅ 已添加商品 #{pid}：{name}")
     except Exception:
         await update.message.reply_text(
@@ -3002,7 +3092,7 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     try:
         _, pid, n = update.message.text.split()
-        set_stock(int(pid), int(n))
+        set_stock(int(pid), parse_quantity(n, maximum=1_000_000))
         await update.message.reply_text(f"✅ 商品 #{pid} 库存已改为 {n}")
     except Exception:
         await update.message.reply_text("格式：/stock 商品ID 新库存数量")
@@ -3013,7 +3103,7 @@ async def price_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     try:
         _, pid, p = update.message.text.split()
-        set_price(int(pid), float(p))
+        set_price(int(pid), parse_money(p, minimum=0.01))
         await update.message.reply_text(f"✅ 商品 #{pid} 价格已改为 {p} RMB")
     except Exception:
         await update.message.reply_text("格式：/price 商品ID 新价格")
@@ -3034,7 +3124,7 @@ async def orders_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{o['created_at']}\n  {o['shipping']}"
             + (f"\n  快递单号：{o['tracking_no']}" if o["tracking_no"] else "")
         )
-    await update.message.reply_text("\n".join(lines))
+    await reply_long(update, "\n".join(lines))
 
 
 async def recharges_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -3047,7 +3137,7 @@ async def recharges_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lines = ["待审核充值：", ""]
     for r in pending:
         lines.append(f"#{r['id']} 用户 {r['user_id']} | {r['amount']:.2f} USDT | {r['txid']}")
-    await update.message.reply_text("\n".join(lines), reply_markup=admin_kb())
+    await reply_long(update, "\n".join(lines))
 
 
 async def ship_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -3128,15 +3218,26 @@ async def lowstock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lines = [f"⚠️ 库存 ≤ {LOW_STOCK_THRESHOLD} 的商品：", ""]
     for p in low:
         lines.append(f"#{p['id']} {p['name']} — 仅剩 {p['stock']} 件")
-    await update.message.reply_text("\n".join(lines))
+    await reply_long(update, "\n".join(lines))
 
 
 # ============================================================
 # 组装
 # ============================================================
+async def on_error(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    logger.exception("处理更新时发生异常: %s", context.error)
+
+
 def build_app() -> Application:
+    if not BOT_TOKEN:
+        raise SystemExit("缺少环境变量 BOT_TOKEN")
+    if not ADMIN_IDS:
+        raise SystemExit("缺少环境变量 ADMIN_IDS")
+    if not USDT_ADDRESS:
+        raise SystemExit("缺少环境变量 USDT_ADDRESS")
     init_db()
     app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_error_handler(on_error)
 
     # 机器人被拉进群时自动绑定为下单群
     app.add_handler(ChatMemberHandler(on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
@@ -3201,25 +3302,11 @@ def build_app() -> Application:
     return app
 
 
-if __name__ == "__main__":
-    if not BOT_TOKEN or BOT_TOKEN.startswith("在这里填入"):
-        raise SystemExit("请通过环境变量 BOT_TOKEN 设置 Bot Token，并配置 ADMIN_IDS")
-    # 启动自检：一启动就给管理员发私聊，确认新代码真的在运行（不依赖轮询）
-    try:
-        import urllib.request, urllib.parse
-        _ping = (
-            "✅ 机器人已启动【V4 真实商品版】\n"
-            f"商品 {len(SEED_PRODUCTS)} 件 / {SEED_VERSION}\n"
-            "客服：@xiaous888 / @xiaouVape_bot\n"
-            "收到这条说明新代码正在运行。"
-        )
-        _url = "https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage"
-        _payload = urllib.parse.urlencode(
-            {"chat_id": ADMIN_IDS[0], "text": _ping}
-        ).encode("utf-8")
-        urllib.request.urlopen(_url, _payload, timeout=15)
-    except Exception as _e:
-        logger.warning("启动自检消息发送失败：%s", _e)
+def main():
     application = build_app()
     logger.info("机器人已启动，正在轮询...")
     application.run_polling(drop_pending_updates=True)
+
+
+if __name__ == "__main__":
+    main()
