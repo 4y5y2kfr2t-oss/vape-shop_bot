@@ -1304,11 +1304,33 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
         or "频道商品"
     ).strip()
 
-    text = None
-    if update.channel_post:
-        text = update.channel_post.text or update.channel_post.caption
-    elif update.edited_channel_post:
-        text = update.edited_channel_post.text or update.edited_channel_post.caption
+    post = update.channel_post or update.edited_channel_post
+    if not post:
+        return
+    text = post.text or post.caption
+
+    # 频道发来的图片：保存为「频道库存原图」，客人可直接查看你发的原图
+    if post.photo:
+        fid = post.photo[-1].file_id
+        caption = (post.caption or "").strip()
+        set_meta("channel_stock_image", fid)
+        set_meta("channel_stock_caption", caption)
+        set_meta("channel_stock_at", now_cn())
+        whs = []
+        for line in caption.splitlines():
+            wh = _match_warehouse(line)
+            if wh and wh not in whs:
+                whs.append(wh)
+        for wh in whs:
+            set_meta(f"stock_image_{wh}", fid)
+        logger.info("频道库存原图已保存：%s，涉及仓库 %s", fid[:12], whs)
+        await notify_admins(
+            context,
+            f"🖼 已保存频道库存原图（{now_cn()}）\n"
+            + (f"识别仓库：{'、'.join(whs)}\n" if whs else "")
+            + "客人点「📦 实时库存 → 频道库存原图」即可查看。",
+        )
+
     if not text:
         return
     rows = parse_channel_text(text, default_category=warehouse)
@@ -1623,6 +1645,39 @@ async def qr_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def setstock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """管理员设置库存原图：
+    发图片配文 /setstock 仓库名 → 该仓库客人看到你发的原图
+    发图片配文 /setstock all    → 设为「频道库存原图」
+    """
+    if not is_admin(update.effective_user.id):
+        return
+    m = update.message
+    text = (m.text or m.caption or "").strip()
+    parts = text.split(maxsplit=1)
+    if len(parts) < 2:
+        await m.reply_text(
+            "用法：\n① 发库存图片，配文 /setstock 仓库名\n② 发库存图片，配文 /setstock all（频道原图）"
+        )
+        return
+    key = parts[1].strip()
+    photo = m.photo or (m.reply_to_message.photo if m.reply_to_message else None)
+    if not photo:
+        await m.reply_text("请发送一张库存图片，并在配文里写 /setstock 仓库名。")
+        return
+    fid = photo[-1].file_id
+    if key.lower() in ("all", "全部", "频道"):
+        set_meta("channel_stock_image", fid)
+        set_meta("channel_stock_caption", m.caption or "")
+        set_meta("channel_stock_at", now_cn())
+        await m.reply_text("✅ 已设为「频道库存原图」，客人点「实时库存 → 频道库存原图」即可看到。")
+        return
+    wh = _match_warehouse(key) or key
+    set_meta(f"stock_image_{wh}", fid)
+    set_meta("channel_stock_at", now_cn())
+    await m.reply_text(f"✅ 已把这张图设为【{wh}】的库存原图，客人点该仓库即可看到。")
+
+
 async def setqr_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """管理员设置某仓库的查件二维码：
     /setqr 仓库名 链接   → 用链接生成二维码
@@ -1824,7 +1879,8 @@ def render_stock_image(cat, items, synced=""):
 
 def stock_warehouse_menu():
     cats = list(_group_products(get_products(active_only=True)).keys())
-    buttons, row = [], []
+    buttons = [[InlineKeyboardButton("📋 频道库存原图", callback_data="stk_CHANNEL")]]
+    row = []
     for cat in cats:
         row.append(InlineKeyboardButton(cat, callback_data=f"stk_{cat}"))
         if len(row) == 2:
@@ -1855,9 +1911,34 @@ async def stock_warehouse_callback(update: Update, context: ContextTypes.DEFAULT
     if not data.startswith("stk_"):
         return
     cat = data[4:]
+    chat_id = q.message.chat_id
+
+    # 频道库存原图（你频道发的那张图，原样转发）
+    if cat == "CHANNEL":
+        fid = get_meta("channel_stock_image")
+        if not fid:
+            await context.bot.send_message(
+                chat_id, "频道还没有发过库存图片，请在频道发一张库存图后重试。", reply_markup=main_menu()
+            )
+            return
+        cap = (get_meta("channel_stock_caption") or "📦 频道库存原图").strip()
+        if len(cap) > 900:
+            cap = cap[:900] + "…"
+        await context.bot.send_photo(chat_id, photo=fid, caption=cap, reply_markup=main_menu())
+        return
+
+    # 该仓库有频道原图则直接发原图，否则用生成的库存图
+    saved = get_meta(f"stock_image_{cat}")
+    if saved:
+        await context.bot.send_photo(
+            chat_id, photo=saved,
+            caption=f"📦 【{cat}】频道库存原图（{get_meta('channel_stock_at') or '最近更新'}）",
+            reply_markup=main_menu(),
+        )
+        return
+
     products = get_products(active_only=True)
     items = [p for p in products if p["category"] == cat]
-    chat_id = q.message.chat_id
     if not items:
         await context.bot.send_message(chat_id, f"【{cat}】暂无商品库存信息。", reply_markup=main_menu())
         return
@@ -2963,6 +3044,7 @@ def build_app() -> Application:
     app.add_handler(CommandHandler("recharges", recharges_cmd))
     app.add_handler(CommandHandler("lowstock", lowstock_cmd))
     app.add_handler(CommandHandler("sync", sync_cmd))
+    app.add_handler(CommandHandler("setstock", setstock_cmd))
     app.add_handler(CommandHandler("setqr", setqr_cmd))
     app.add_handler(CommandHandler("delqr", delqr_cmd))
     app.add_handler(CommandHandler("setordergroup", setordergroup_cmd))
