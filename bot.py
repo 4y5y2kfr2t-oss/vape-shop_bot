@@ -741,12 +741,39 @@ def mark_out_of_stock_except(category, keep_names):
 def ensure_user(user_id, username=""):
     with _conn() as c:
         c.execute("INSERT OR IGNORE INTO users(user_id,username) VALUES(?,?)", (user_id, username))
+        if username:
+            c.execute("UPDATE users SET username=? WHERE user_id=?", (username, user_id))
 
 
 def get_user(user_id):
     with _conn() as c:
         r = c.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
         return dict(r) if r else None
+
+
+async def resolve_user_ref(ref, context):
+    """把用户标识解析为 Telegram 数字 ID：支持 @用户名、用户名和数字 ID。"""
+    raw = (ref or "").strip()
+    if not raw:
+        return None, "用户不能为空"
+    if re.fullmatch(r"-?\d+", raw):
+        return int(raw), None
+    uname = raw.lstrip("@").lower()
+    if not uname:
+        return None, "用户名不能为空"
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT user_id, username FROM users WHERE lower(username)=?", (uname,)
+        ).fetchall()
+    if len(rows) == 1:
+        return rows[0]["user_id"], None
+    if len(rows) > 1:
+        return None, f"用户名 @{uname} 对应多个账号，请改用数字 ID"
+    try:
+        chat = await context.bot.get_chat(f"@{uname}")
+        return chat.id, None
+    except Exception:
+        return None, f"找不到用户 @{uname}，请确认用户名正确，或让对方先给机器人发一条消息"
 
 
 def get_balance(user_id):
@@ -3037,9 +3064,10 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(
             "➕ 添加积分（管理员）\n\n"
             "发送命令给指定用户增加余额：\n"
-            "/addbalance 用户ID 金额 备注\n\n"
+            "/addbalance 用户名 金额 备注\n\n"
             "例如：\n"
-            "/addbalance 123456789 50 活动赠送\n\n"
+            "/addbalance @zhangsan 50 活动赠送\n\n"
+            "• 也兼容数字 ID：/addbalance 123456789 50\n"
             "• 金额为负数是扣减积分，不会扣成负数\n"
             "• 可以不加备注\n"
             "• 用户会收到到账通知",
@@ -3055,20 +3083,24 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def addbalance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """管理员给用户添加/扣减积分：/addbalance 用户ID 金额 [备注]"""
+    """管理员给用户添加/扣减积分：/addbalance 用户名或用户ID 金额 [备注]"""
     if not is_admin(update.effective_user.id):
         return
     try:
         parts = update.message.text.split(None, 3)
-        uid = int(parts[1])
+        ref = parts[1]
         amount = parse_money(parts[2], minimum=-1_000_000, maximum=1_000_000)
         note = parts[3].strip() if len(parts) > 3 else ""
     except Exception:
         await update.message.reply_text(
-            "格式：/addbalance 用户ID 金额 备注\n"
-            "例如：/addbalance 123456789 50 活动赠送\n"
-            "（金额为负数表示扣减积分）"
+            "格式：/addbalance 用户名 金额 备注\n"
+            "例如：/addbalance @zhangsan 50 活动赠送\n"
+            "也可用数字 ID，金额为负数表示扣减积分。"
         )
+        return
+    uid, err = await resolve_user_ref(ref, context)
+    if err:
+        await update.message.reply_text(f"❌ {err}")
         return
     if amount == 0:
         await update.message.reply_text("金额不能为 0。")
