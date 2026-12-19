@@ -722,6 +722,16 @@ def now_cn():
     return (datetime.utcnow() + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M")
 
 
+def display_user(user, uid=None):
+    """统一显示用户名：有用户名就带 @，否则用名字或数字 ID。"""
+    uid = uid if uid is not None else getattr(user, "id", "")
+    username = (getattr(user, "username", "") or "").strip()
+    if username:
+        return f"@{username.lstrip('@')}（{uid}）"
+    name = (getattr(user, "first_name", "") or "").strip()
+    return f"{name or uid}（{uid}）"
+
+
 def mark_out_of_stock_except(category, keep_names):
     """整仓同步时：该仓库本次清单里没出现的商品标记为缺货（stock=0）。"""
     keep = set(keep_names)
@@ -921,6 +931,59 @@ def place_order(user_id, pid, qty, shipping, flavor=""):
         return True, cur.lastrowid
 
 
+def _rule_list(key):
+    try:
+        raw = get_meta(key) or "[]"
+        val = json.loads(raw)
+        return [str(x).strip() for x in val if str(x).strip()]
+    except Exception:
+        return []
+
+
+def _rule_map(key):
+    try:
+        raw = get_meta(key) or "{}"
+        val = json.loads(raw)
+        return {str(k).strip(): float(v) for k, v in val.items() if str(k).strip()}
+    except Exception:
+        return {}
+
+
+def shipping_rules(lines, shipping):
+    """返回 (运费, 错误)。禁区拒单；偏远地区按关键词加费；仓库超包裹上限拒单。"""
+    addr = shipping or ""
+    banned = _rule_list("shipping_banned")
+    for kw in banned:
+        if kw and kw in addr:
+            return 0.0, f"该地区暂不配送：{kw}。请更换收货地址或联系客服。"
+
+    remote = _rule_map("shipping_remote")
+    fee = 0.0
+    matched = []
+    for kw, amount in remote.items():
+        if kw and kw in addr:
+            fee += amount
+            matched.append(kw)
+
+    limits = _rule_map("warehouse_limits")
+    try:
+        default_limit = float(get_meta("warehouse_default_limit") or 0)
+    except (TypeError, ValueError):
+        default_limit = 0.0
+    totals = {}
+    for ln in lines:
+        cat = (ln.get("category") or "").strip()
+        if not cat:
+            continue
+        totals[cat] = totals.get(cat, 0) + int(ln.get("qty") or 0)
+    for cat, qty in totals.items():
+        limit = limits.get(cat, default_limit)
+        if limit > 0 and qty > limit:
+            return 0.0, f"【{cat}】一个包裹最多 {int(limit)} 件，当前 {qty} 件。请拆单或联系客服。"
+
+    return round(fee, 2), None
+
+
 def place_order_multi(user_id, lines, shipping):
     """原子操作：校验全部商品库存/余额 -> 一次扣款 -> 逐个减库存 -> 生成一个订单。
     lines: [{pid, name, spec, price, qty, flavor}]，同一商品(同口味)会合并。
@@ -952,8 +1015,12 @@ def place_order_multi(user_id, lines, shipping):
             ln["price"] = p["price"]
             ln["name"] = p["name"]
             ln["spec"] = p["spec"]
+            ln["category"] = p["category"]
             total += round(p["price"] * ln["qty"], 2)
-        total = round(total, 2)
+        ship_fee, ship_err = shipping_rules(final, shipping)
+        if ship_err:
+            return False, {"error": ship_err}
+        total = round(total + ship_fee, 2)
         u = c.execute("SELECT balance FROM users WHERE user_id=?", (user_id,)).fetchone()
         if not u:
             return False, {"error": "用户数据异常，请先发送 /start"}
@@ -972,7 +1039,7 @@ def place_order_multi(user_id, lines, shipping):
             "INSERT INTO orders(user_id,items,total,shipping) VALUES(?,?,?,?)",
             (user_id, json.dumps(items, ensure_ascii=False), total, shipping),
         )
-        return True, {"oid": cur.lastrowid, "total": total, "items": items}
+        return True, {"oid": cur.lastrowid, "total": total, "items": items, "shipping_fee": ship_fee}
 
 
 def recent_orders(limit=20):
@@ -1246,7 +1313,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "5. 余额不足时会提示先充值。\n\n"
         "查询自己的订单：/myorders\n"
         "查看自己的数字 ID：/id\n\n"
-        "管理员命令：/admin /addproduct /addbalance /import /stock /price /orders /ship /recharges /lowstock /setqr /delqr /setordergroup\n"
+        "管理员命令：/admin /addproduct /addbalance /setban /setremote /setlimit /shiprules /import /stock /price /orders /ship /recharges /lowstock /setqr /delqr /setordergroup\n"
         "取消当前操作：/cancel"
     )
     await update.message.reply_text(text, reply_markup=main_menu())
@@ -2165,14 +2232,14 @@ async def recharge_txid(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except ValueError as exc:
         await update.message.reply_text(f"提交失败：{exc}")
         return RECHARGE_TXID
-    uname = update.effective_user.username or update.effective_user.first_name
+    uname = display_user(update.effective_user, update.effective_user.id)
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ 通过", callback_data=f"adm_appr:{rid}"),
         InlineKeyboardButton("❌ 拒绝", callback_data=f"adm_rej:{rid}"),
     ]])
     await notify_admins(
         context,
-        f"🆕 新充值申请\n单号：#{rid}\n用户：{uname}（{uid}）\n"
+        f"🆕 新充值申请\n单号：#{rid}\n用户：{uname}\n"
         f"金额：{amount:.2f} USDT\n凭证：{txid}",
         markup=kb,
     )
@@ -2378,7 +2445,7 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ConversationHandler.END
 
     oid = result
-    uname = update.effective_user.username or update.effective_user.first_name
+    uname = display_user(update.effective_user, update.effective_user.id)
     await q.edit_message_text(
         f"✅ 下单成功！订单号 #{oid}\n合计 {o['total']:.2f} RMB 已从余额扣除。\n"
         "我们会尽快为你发货，订单状态可联系客服查询。\n\n"
@@ -2391,7 +2458,7 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     await notify_admins(
         context,
-        f"🛒 新订单 #{oid}\n用户：{uname}（{uid}）\n"
+        f"🛒 新订单 #{oid}\n用户：{uname}\n"
         f"商品：{o['product']['name']} x {o['qty']}\n"
         f"合计：{o['total']:.2f} RMB\n收货信息：{o['shipping']}\n"
         f"处理：/ship {oid} 单号（发货）或回复此消息用面板操作",
@@ -2400,7 +2467,7 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_to_order_group(
         context,
         f"🛒 新订单 #{oid}\n"
-        f"👤 客户：{uname}（{uid}）\n"
+        f"👤 客户：{uname}\n"
         f"📦 商品：{o['product'].get('category', '')}｜{o['product']['name']}{spec}\n"
         f"🔢 数量：{o['qty']} 件\n"
         f"💰 合计：{o['total']:.2f} RMB（已从余额扣除）\n"
@@ -2604,16 +2671,19 @@ def _quick_search(a, b):
     return [p for s, p in scored if s == top]
 
 
-def _quick_summary(p, qty, shipping, flavor=""):
-    total = round(p["price"] * qty, 2)
+def _quick_summary(p, qty, shipping, flavor="", shipping_fee=0.0):
+    goods_total = round(p["price"] * qty, 2)
+    total = round(goods_total + shipping_fee, 2)
     spec = f" | {p['spec']}" if p["spec"] else ""
     flavor_line = f"口味：{flavor}\n" if flavor else ""
+    fee_line = f"偏远地区运费：{shipping_fee:.2f} RMB\n" if shipping_fee else ""
     return (
         "📋 订单确认\n\n"
         f"商品：{p['name']}{spec}（{p['category']}）\n"
         f"{flavor_line}"
         f"数量：{qty} 件\n"
         f"单价：{p['price']:.2f} RMB\n"
+        f"{fee_line}"
         f"合计：{total:.2f} RMB\n"
         f"收货信息：\n{shipping}\n\n"
         f"{ORDER_REMINDER}\n\n"
@@ -2621,7 +2691,7 @@ def _quick_summary(p, qty, shipping, flavor=""):
     ), total
 
 
-def _quick_summary_multi(resolved, shipping):
+def _quick_summary_multi(resolved, shipping, shipping_fee=0.0):
     """多商品订单确认文本。resolved: [{name,spec,category,price,qty,flavor}]"""
     lines = []
     total = 0.0
@@ -2634,11 +2704,14 @@ def _quick_summary_multi(resolved, shipping):
             f"{i}. {r['name']}{spec}{flavor}（{r.get('category', '')}）\n"
             f"   {r['qty']} × {r['price']:.2f} = {sub:.2f} RMB"
         )
-    total = round(total, 2)
+    goods_total = round(total, 2)
+    total = round(goods_total + shipping_fee, 2)
+    fee_line = f"偏远地区运费：{shipping_fee:.2f} RMB\n" if shipping_fee else ""
     text = (
         "📋 订单确认\n\n"
         + "\n".join(lines)
         + f"\n\n共 {len(resolved)} 种商品\n"
+        + fee_line
         + f"合计：{total:.2f} RMB\n"
         + f"收货信息：\n{shipping}\n\n"
         + f"{ORDER_REMINDER}\n\n"
@@ -2707,17 +2780,23 @@ async def quick_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> boo
             )
             return True
 
+    # 地区/运费/包裹限制
+    ship_fee, ship_err = shipping_rules(resolved, shipping)
+    if ship_err:
+        await update.message.reply_text(ship_err, reply_markup=main_menu())
+        return True
+
     # 合计与余额
-    total = round(sum(round(r["price"] * r["qty"], 2) for r in resolved), 2)
+    total = round(sum(round(r["price"] * r["qty"], 2) for r in resolved) + ship_fee, 2)
     bal = get_balance(update.effective_user.id)
     if len(resolved) == 1:
         text_out, total = _quick_summary(
             {"name": resolved[0]["name"], "spec": resolved[0]["spec"],
              "category": resolved[0]["category"], "price": resolved[0]["price"]},
-            resolved[0]["qty"], shipping, resolved[0].get("flavor", ""),
+            resolved[0]["qty"], shipping, resolved[0].get("flavor", ""), ship_fee,
         )
     else:
-        text_out, total = _quick_summary_multi(resolved, shipping)
+        text_out, total = _quick_summary_multi(resolved, shipping, ship_fee)
     if bal + 1e-9 < total:
         await update.message.reply_text(
             text_out.split("\n\n确认无误")[0]
@@ -2728,7 +2807,7 @@ async def quick_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> boo
 
     context.user_data["qo"] = {
         "shipping": shipping, "total": total, "resolved": resolved,
-        "multi": len(resolved) > 1,
+        "shipping_fee": ship_fee, "multi": len(resolved) > 1,
     }
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ 确认下单", callback_data="qo_ok"),
@@ -2801,6 +2880,8 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         oid = result["oid"]
         total = result["total"]
         items = result["items"]
+        ship_fee = result.get("shipping_fee", 0.0)
+        fee_line = f"偏远地区运费：{ship_fee:.2f} RMB\n" if ship_fee else ""
         context.user_data.pop("qo", None)
 
         # 客户成功消息
@@ -2811,12 +2892,13 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(
             f"✅ 下单成功！订单号 #{oid}\n"
             + "\n".join(item_lines)
-            + f"\n合计 {total:.2f} RMB 已从余额扣除。\n"
+            + ("\n" + fee_line if fee_line else "")
+            + f"合计 {total:.2f} RMB 已从余额扣除。\n"
             "我们会尽快为你发货，订单状态可联系客服查询。\n\n"
             + ORDER_REMINDER
         )
 
-        uname = update.effective_user.username or update.effective_user.first_name
+        uname = display_user(update.effective_user, update.effective_user.id)
         flavor_line_all = "".join(
             f"\n🍓 {it['name']}｜口味：{it['flavor']}" for it in items if it.get("flavor")
         )
@@ -2825,9 +2907,9 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         await notify_admins(
             context,
-            f"🛒 新订单 #{oid}（快捷下单）\n用户：{uname}（{uid}）\n"
+            f"🛒 新订单 #{oid}（快捷下单）\n用户：{uname}\n"
             f"商品：\n{item_summary}{flavor_line_all}\n"
-            f"合计：{total:.2f} RMB\n收货信息：{shipping}\n"
+            f"{fee_line}合计：{total:.2f} RMB\n收货信息：{shipping}\n"
             f"处理：/ship {oid} 单号（发货）",
         )
         group_items = "\n".join(
@@ -2840,9 +2922,9 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_to_order_group(
             context,
             f"🛒 新订单 #{oid}\n"
-            f"👤 客户：{uname}（{uid}）\n"
+            f"👤 客户：{uname}\n"
             f"📦 商品：\n{group_items}\n"
-            f"💰 合计：{total:.2f} RMB（已从余额扣除）\n"
+            f"{fee_line}💰 合计：{total:.2f} RMB（已从余额扣除）\n"
             f"📍 收货信息：\n{shipping}\n"
             f"🕒 下单时间：{now_cn()}\n"
             f"🚚 发货后标记：/ship {oid} 快递单号",
@@ -3143,6 +3225,104 @@ async def addbalance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await notify_user(context, uid, user_msg)
 
 
+def _split_rule_items(raw):
+    return [x.strip() for x in re.split(r"[,，、]", raw or "") if x.strip()]
+
+
+def _parse_rule_map(raw):
+    out = {}
+    for item in _split_rule_items(raw):
+        if ":" in item:
+            k, v = item.split(":", 1)
+        elif "：" in item:
+            k, v = item.split("：", 1)
+        else:
+            continue
+        k = k.strip()
+        try:
+            amount = parse_money(v.strip(), minimum=0, maximum=100000)
+        except ValueError:
+            continue
+        if k:
+            out[k] = amount
+    return out
+
+
+async def setban_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """管理员设置禁区：/setban 新疆,西藏；/setban 清空"""
+    if not is_admin(update.effective_user.id):
+        return
+    raw = update.message.text.split(" ", 1)[1].strip() if " " in update.message.text else ""
+    if raw in ("清空", "无", "none", "off"):
+        set_meta("shipping_banned", "[]")
+        await update.message.reply_text("✅ 已清空禁区设置。")
+        return
+    areas = _split_rule_items(raw)
+    if not areas:
+        await update.message.reply_text("格式：/setban 新疆,西藏\n清空：/setban 清空")
+        return
+    set_meta("shipping_banned", json.dumps(areas, ensure_ascii=False))
+    await update.message.reply_text("✅ 禁区已设置：" + "、".join(areas))
+
+
+async def setremote_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """管理员设置偏远地区运费：/setremote 新疆:20,西藏:30"""
+    if not is_admin(update.effective_user.id):
+        return
+    raw = update.message.text.split(" ", 1)[1].strip() if " " in update.message.text else ""
+    if raw in ("清空", "无", "none", "off"):
+        set_meta("shipping_remote", "{}")
+        await update.message.reply_text("✅ 已清空偏远地区运费。")
+        return
+    rules = _parse_rule_map(raw)
+    if not rules:
+        await update.message.reply_text("格式：/setremote 新疆:20,西藏:30\n清空：/setremote 清空")
+        return
+    set_meta("shipping_remote", json.dumps(rules, ensure_ascii=False))
+    text = "、".join(f"{k}:{v:.2f}" for k, v in rules.items())
+    await update.message.reply_text(f"✅ 偏远地区运费已设置：{text}")
+
+
+async def setlimit_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """管理员设置仓库包裹上限：/setlimit 宾利仓 10；/setlimit default 10"""
+    if not is_admin(update.effective_user.id):
+        return
+    parts = update.message.text.split()
+    if len(parts) != 3:
+        await update.message.reply_text("格式：/setlimit 仓库名 件数\n默认：/setlimit default 10")
+        return
+    cat, raw = parts[1].strip(), parts[2].strip()
+    try:
+        limit = parse_quantity(raw, maximum=100000)
+    except ValueError as exc:
+        await update.message.reply_text(f"❌ {exc}")
+        return
+    if cat.lower() in ("default", "默认", "全部"):
+        set_meta("warehouse_default_limit", str(limit))
+        await update.message.reply_text(f"✅ 默认包裹上限已设为 {limit} 件。")
+        return
+    limits = _rule_map("warehouse_limits")
+    limits[cat] = limit
+    set_meta("warehouse_limits", json.dumps(limits, ensure_ascii=False))
+    await update.message.reply_text(f"✅ 【{cat}】包裹上限已设为 {limit} 件。")
+
+
+async def shiprules_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """查看当前运费与包裹规则。"""
+    if not is_admin(update.effective_user.id):
+        return
+    banned = _rule_list("shipping_banned")
+    remote = _rule_map("shipping_remote")
+    limits = _rule_map("warehouse_limits")
+    default_limit = get_meta("warehouse_default_limit") or "0"
+    lines = ["🚚 当前下单规则：", ""]
+    lines.append("禁区：" + ("、".join(banned) if banned else "未设置"))
+    lines.append("偏远运费：" + ("、".join(f"{k}:{v:.2f}" for k, v in remote.items()) if remote else "未设置"))
+    lines.append("默认包裹上限：" + str(default_limit) + " 件")
+    lines.append("各仓上限：" + ("、".join(f"{k}:{int(v)}" for k, v in limits.items()) if limits else "未设置"))
+    await reply_long(update, "\n".join(lines))
+
+
 async def addproduct_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user.id):
         return
@@ -3333,6 +3513,10 @@ def build_app() -> Application:
     app.add_handler(CommandHandler("admin", admin_cmd))
     app.add_handler(CommandHandler("addproduct", addproduct_cmd))
     app.add_handler(CommandHandler("addbalance", addbalance_cmd))
+    app.add_handler(CommandHandler("setban", setban_cmd))
+    app.add_handler(CommandHandler("setremote", setremote_cmd))
+    app.add_handler(CommandHandler("setlimit", setlimit_cmd))
+    app.add_handler(CommandHandler("shiprules", shiprules_cmd))
     app.add_handler(CommandHandler("import", import_cmd))
     app.add_handler(CommandHandler("stock", stock_cmd))
     app.add_handler(CommandHandler("price", price_cmd))
