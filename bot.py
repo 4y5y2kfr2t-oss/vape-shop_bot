@@ -773,7 +773,7 @@ async def resolve_user_ref(ref, context):
         chat = await context.bot.get_chat(f"@{uname}")
         return chat.id, None
     except Exception:
-        return None, f"找不到用户 @{uname}，请确认用户名正确，或让对方先给机器人发一条消息"
+        return None, f"找不到用户 @{uname}。请让对方私聊机器人发送 /start 或 /id，然后用数字 ID 加积分。"
 
 
 def get_balance(user_id):
@@ -1213,6 +1213,18 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text, reply_markup=main_menu())
 
 
+async def id_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """让客人查看自己的 Telegram 数字 ID，便于管理员加积分。"""
+    u = update.effective_user
+    ensure_user(u.id, u.username or u.first_name)
+    uname = f"@{u.username}" if u.username else "未设置用户名"
+    await update.message.reply_text(
+        f"🆔 你的 Telegram 信息：\n用户名：{uname}\n数字 ID：{u.id}\n\n"
+        "把这个数字 ID 发给管理员，管理员即可为你加积分。",
+        reply_markup=main_menu(),
+    )
+
+
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "使用说明：\n\n"
@@ -1232,7 +1244,8 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "   宾利仓\n"
         "4. 机器人会先显示订单确认，点「确认下单」后扣款。\n"
         "5. 余额不足时会提示先充值。\n\n"
-        "查询自己的订单：/myorders\n\n"
+        "查询自己的订单：/myorders\n"
+        "查看自己的数字 ID：/id\n\n"
         "管理员命令：/admin /addproduct /addbalance /import /stock /price /orders /ship /recharges /lowstock /setqr /delqr /setordergroup\n"
         "取消当前操作：/cancel"
     )
@@ -3313,6 +3326,7 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(qr_callback, pattern=r"^qr_"))
 
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("id", id_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("balance", balance_cmd))
     app.add_handler(CommandHandler("myorders", myorders_cmd))
