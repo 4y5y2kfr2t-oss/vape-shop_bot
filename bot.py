@@ -1231,10 +1231,18 @@ def get_order_group_id():
 
 
 async def send_to_order_group(context: ContextTypes.DEFAULT_TYPE, text: str) -> bool:
-    """把订单消息发到下单群。未绑定或发送失败返回 False。"""
+    """把订单消息发到下单群。未绑定或发送失败返回 False，并提醒管理员。"""
     gid = get_order_group_id()
     if not gid:
         logger.warning("尚未绑定下单群，订单消息未转发")
+        try:
+            await notify_admins(
+                context,
+                "⚠️ 有客人下单了，但还没绑定下单群，订单没有发到群。\n"
+                "请进入下单群发送 /setordergroup 完成绑定。",
+            )
+        except Exception:
+            pass
         return False
     try:
         chat_id = int(gid) if gid.lstrip("-").isdigit() else gid
@@ -1242,6 +1250,14 @@ async def send_to_order_group(context: ContextTypes.DEFAULT_TYPE, text: str) -> 
         return True
     except Exception as exc:
         logger.warning("发送下单群失败: %s", exc)
+        try:
+            await notify_admins(
+                context,
+                f"⚠️ 订单转发到下单群失败：{exc}\n"
+                f"请确认机器人已在下单群（群ID：{gid}）且有发消息权限。",
+            )
+        except Exception:
+            pass
         return False
 
 
@@ -3598,8 +3614,29 @@ def build_app() -> Application:
     return app
 
 
+async def post_init(application: Application):
+    """启动后自检：下单群未绑定时提醒管理员。"""
+    try:
+        gid = get_order_group_id()
+        if not gid:
+            for aid in ADMIN_IDS:
+                try:
+                    await application.bot.send_message(
+                        aid,
+                        "⚠️ 机器人已启动，但还没有绑定下单群，客人订单不会发到群。\n"
+                        "请把机器人拉进下单群，然后在群里发送 /setordergroup 完成绑定。",
+                    )
+                except Exception as exc:
+                    logger.warning("启动提醒管理员失败: %s", exc)
+        else:
+            logger.info("下单群已绑定：%s", gid)
+    except Exception as exc:
+        logger.warning("启动自检失败: %s", exc)
+
+
 def main():
     application = build_app()
+    application.post_init = post_init
     logger.info("机器人已启动，正在轮询...")
     application.run_polling(drop_pending_updates=True)
 
