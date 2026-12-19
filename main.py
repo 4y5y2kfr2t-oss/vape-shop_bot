@@ -881,6 +881,55 @@ def place_order(user_id, pid, qty, shipping, flavor=""):
         return True, cur.lastrowid
 
 
+def place_order_multi(user_id, lines, shipping):
+    """原子操作：校验全部商品库存/余额 -> 一次扣款 -> 逐个减库存 -> 生成一个订单。
+    lines: [{pid, name, spec, price, qty, flavor}]，同一商品(同口味)会合并。
+    返回 (成功?, oid 或 错误信息 dict)。
+    """
+    if not lines:
+        return False, {"error": "没有商品"}
+    with _lock, _conn() as c:
+        merged = {}
+        for ln in lines:
+            key = (ln["pid"], ln.get("flavor", ""))
+            if key in merged:
+                merged[key]["qty"] += ln["qty"]
+            else:
+                merged[key] = dict(ln)
+        final = list(merged.values())
+        total = 0.0
+        for ln in final:
+            p = c.execute("SELECT * FROM products WHERE id=? AND active=1", (ln["pid"],)).fetchone()
+            if not p:
+                return False, {"error": f"商品「{ln.get('name','')}」不存在或已下架"}
+            if p["stock"] < ln["qty"]:
+                return False, {"error": f"库存不足：「{p['name']}」当前仅剩 {p['stock']} 件"}
+            ln["price"] = p["price"]
+            ln["name"] = p["name"]
+            ln["spec"] = p["spec"]
+            total += round(p["price"] * ln["qty"], 2)
+        total = round(total, 2)
+        u = c.execute("SELECT balance FROM users WHERE user_id=?", (user_id,)).fetchone()
+        if not u:
+            return False, {"error": "用户数据异常，请先发送 /start"}
+        if u["balance"] + 1e-9 < total:
+            return False, {"error": f"余额不足：需 {total:.2f} RMB，当前 {u['balance']:.2f} RMB"}
+        c.execute("UPDATE users SET balance=balance-? WHERE user_id=?", (total, user_id))
+        items = []
+        for ln in final:
+            c.execute("UPDATE products SET stock=stock-? WHERE id=?", (ln["qty"], ln["pid"]))
+            item = {"id": ln["pid"], "name": ln["name"], "spec": ln["spec"],
+                    "price": ln["price"], "qty": ln["qty"]}
+            if ln.get("flavor"):
+                item["flavor"] = ln["flavor"]
+            items.append(item)
+        cur = c.execute(
+            "INSERT INTO orders(user_id,items,total,shipping) VALUES(?,?,?,?)",
+            (user_id, json.dumps(items, ensure_ascii=False), total, shipping),
+        )
+        return True, {"oid": cur.lastrowid, "total": total, "items": items}
+
+
 def recent_orders(limit=20):
     with _conn() as c:
         return [dict(r) for r in c.execute(
@@ -1321,14 +1370,20 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
             wh = _match_warehouse(line)
             if wh and wh not in whs:
                 whs.append(wh)
+        # 兜底：图与文字清单分开发、或编辑换图时配文没写仓库名 →
+        # 自动关联到最近一次同步涉及的仓库，适配"编辑换图"的更新习惯
+        if not whs:
+            last = get_meta("last_sync_cats") or ""
+            whs = [w for w in last.split("|") if w]
         for wh in whs:
             set_meta(f"stock_image_{wh}", fid)
-        logger.info("频道库存原图已保存：%s，涉及仓库 %s", fid[:12], whs)
+        is_edit = bool(getattr(update, "edited_channel_post", None))
+        logger.info("频道库存原图已保存：%s，涉及仓库 %s（%s）", fid[:12], whs, "编辑" if is_edit else "新发")
         await notify_admins(
             context,
-            f"🖼 已保存频道库存原图（{now_cn()}）\n"
-            + (f"识别仓库：{'、'.join(whs)}\n" if whs else "")
-            + "客人点「📦 实时库存 → 频道库存原图」即可查看。",
+            f"🖼 已保存频道库存原图（{now_cn()}，{'编辑换图' if is_edit else '新消息'}）\n"
+            + (f"识别仓库：{'、'.join(whs)}\n" if whs else "⚠️ 未识别到仓库名：请在图片配文写仓库名，或用 /setstock 指定。\n")
+            + "客人点「📦 实时库存 → 对应仓库」即可查看。",
         )
 
     if not text:
@@ -1345,6 +1400,13 @@ async def on_channel_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if len(names) >= 3:
             out_marked += mark_out_of_stock_except(cat, names)
     set_meta("stock_synced_at", now_cn())
+    # 记录最近一次同步涉及的仓库，供「编辑换图但配文无仓库名」时兜底关联
+    prev = get_meta("last_sync_cats") or ""
+    merged = [w for w in prev.split("|") if w]
+    for c in cats:
+        if c not in merged:
+            merged.append(c)
+    set_meta("last_sync_cats", "|".join(merged))
     logger.info("频道同步：新增 %d，更新 %d，缺货 %d，仓库 %s", added, updated, out_marked, cats)
     await notify_admins(
         context,
@@ -2332,6 +2394,9 @@ def _parse_quick_order(text):
                 "qty": int(m.group(2)),
             })
             continue
+        # 忽略说明性词语（如「例如」「格式：」），避免混进收货信息
+        if re.match(r"^(例如|例：?|比如|格式[:：]?|模板[:：]?|样例[:：]?|示例[:：]?)$", ln.strip()):
+            continue
         shipping_lines.append(ln)
     if not items:
         return None
@@ -2405,92 +2470,120 @@ def _quick_summary(p, qty, shipping, flavor=""):
     ), total
 
 
+def _quick_summary_multi(resolved, shipping):
+    """多商品订单确认文本。resolved: [{name,spec,category,price,qty,flavor}]"""
+    lines = []
+    total = 0.0
+    for i, r in enumerate(resolved, 1):
+        spec = f" | {r['spec']}" if r.get("spec") else ""
+        flavor = f"（{r['flavor']}）" if r.get("flavor") else ""
+        sub = round(r["price"] * r["qty"], 2)
+        total += sub
+        lines.append(
+            f"{i}. {r['name']}{spec}{flavor}（{r.get('category', '')}）\n"
+            f"   {r['qty']} × {r['price']:.2f} = {sub:.2f} RMB"
+        )
+    total = round(total, 2)
+    text = (
+        "📋 订单确认\n\n"
+        + "\n".join(lines)
+        + f"\n\n共 {len(resolved)} 种商品\n"
+        + f"合计：{total:.2f} RMB\n"
+        + f"收货信息：\n{shipping}\n\n"
+        + f"{ORDER_REMINDER}\n\n"
+        + "确认无误请点击「✅ 确认下单」。"
+    )
+    return text, total
+
+
 def _prod_short(p):
     spec = f" | {p['spec']}" if p.get("spec") else ""
     return f"{p['name']}{spec}（{p['category']}）"
 
 
 async def quick_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    """处理快捷下单消息。已识别并处理返回 True，否则返回 False。"""
+    """处理快捷下单消息。已识别并处理返回 True，否则返回 False。
+    支持一次下多种商品；每种商品只取匹配度最高的一个，未匹配的会提示。"""
     text = update.message.text or ""
     parsed = _parse_quick_order(text)
     if not parsed:
         return False
     items = parsed["items"]
     shipping = parsed["shipping"]
-    if len(items) > 1:
-        await update.message.reply_text(
-            "目前快捷下单一次只能下一种商品，请分开发送，或点击「🛒 立即下单」选择商品。",
-            reply_markup=main_menu(),
-        )
-        return True
 
-    it = items[0]
-    a, b, qty, flavor = it["warehouse"], it["product"], it["qty"], it.get("flavor", "")
-    if qty <= 0:
-        await update.message.reply_text("数量必须大于 0，请重新发送。", reply_markup=main_menu())
-        return True
-    hits = _quick_search(a, b)
-    if not hits and flavor:
-        # 兼容「口味」写在了别的位置：拿口味再试一次
-        hits = _quick_search(a, flavor)
-        if hits:
-            b, flavor = flavor, b
-    label = f"{a}：{b}" if a else b
-    if flavor:
-        label += f"（{flavor}）"
-    if not hits:
-        await update.message.reply_text(
-            f"未找到商品「{label}」。\n请先点「💰 价格查询」核对仓库/品名，再按格式发送：\n"
-            "姓名 电话\n地址\n商品名：口味×数量\n仓库名",
-            reply_markup=main_menu(),
-        )
-        return True
-
-    if len(hits) == 1:
+    # 逐项匹配商品（仓库+品名+口味），只取分数最高的一个
+    resolved = []
+    missing = []
+    for it in items:
+        a, b, qty, flavor = it["warehouse"], it["product"], it["qty"], it.get("flavor", "")
+        if qty <= 0:
+            await update.message.reply_text("数量必须大于 0，请重新发送。", reply_markup=main_menu())
+            return True
+        hits = _quick_search(a, b)
+        if not hits and flavor:
+            hits = _quick_search(a, flavor)
+            if hits:
+                b, flavor = flavor, b
+        if not hits:
+            label = f"{a}：{b}" if a else b
+            if flavor:
+                label += f"（{flavor}）"
+            missing.append(label)
+            continue
         p = hits[0]
-        text_out, total = _quick_summary(p, qty, shipping, flavor)
-        bal = get_balance(update.effective_user.id)
-        if p["stock"] < qty:
+        resolved.append({
+            "pid": p["id"], "name": p["name"], "spec": p["spec"],
+            "category": p["category"], "price": p["price"],
+            "qty": qty, "flavor": flavor, "stock": p["stock"],
+        })
+    if missing:
+        await update.message.reply_text(
+            "以下商品未找到，请核对仓库/品名后重发：\n"
+            + "\n".join(f"  • {m}" for m in missing)
+            + "\n\n格式：\n姓名 电话\n地址\n商品名：口味×数量\n仓库名",
+            reply_markup=main_menu(),
+        )
+        return True
+    if not resolved:
+        return False
+
+    # 库存检查
+    for r in resolved:
+        if r["stock"] < r["qty"]:
             await update.message.reply_text(
-                f"库存不足：「{_prod_short(p)}」当前仅剩 {p['stock']} 件。",
+                f"库存不足：「{_prod_short(r)}」当前仅剩 {r['stock']} 件。",
                 reply_markup=main_menu(),
             )
             return True
-        if bal + 1e-9 < total:
-            await update.message.reply_text(
-                text_out.split("\n\n确认无误")[0]
-                + f"\n\n⚠️ 余额不足，还差 {total - bal:.2f} RMB，请先点击「💵 充值」。",
-                reply_markup=main_menu(),
-            )
-            return True
-        context.user_data["qo"] = {
-            "shipping": shipping, "pid": p["id"], "qty": qty, "total": total,
-            "flavor": flavor,
-        }
-        kb = InlineKeyboardMarkup([[
-            InlineKeyboardButton("✅ 确认下单", callback_data="qo_ok"),
-            InlineKeyboardButton("❌ 取消", callback_data="qo_cancel"),
-        ]])
-        await update.message.reply_text(text_out, reply_markup=kb)
+
+    # 合计与余额
+    total = round(sum(round(r["price"] * r["qty"], 2) for r in resolved), 2)
+    bal = get_balance(update.effective_user.id)
+    if len(resolved) == 1:
+        text_out, total = _quick_summary(
+            {"name": resolved[0]["name"], "spec": resolved[0]["spec"],
+             "category": resolved[0]["category"], "price": resolved[0]["price"]},
+            resolved[0]["qty"], shipping, resolved[0].get("flavor", ""),
+        )
+    else:
+        text_out, total = _quick_summary_multi(resolved, shipping)
+    if bal + 1e-9 < total:
+        await update.message.reply_text(
+            text_out.split("\n\n确认无误")[0]
+            + f"\n\n⚠️ 余额不足，还差 {total - bal:.2f} RMB，请先点击「💵 充值」。",
+            reply_markup=main_menu(),
+        )
         return True
 
-    # 多个候选：让用户选
     context.user_data["qo"] = {
-        "shipping": shipping, "qty": qty, "flavor": flavor,
-        "candidates": [p["id"] for p in hits],
+        "shipping": shipping, "total": total, "resolved": resolved,
+        "multi": len(resolved) > 1,
     }
-    btns = []
-    for p in hits[:10]:
-        btns.append([InlineKeyboardButton(
-            f"{_prod_short(p)} {p['price']:.2f} RMB",
-            callback_data=f"qo_pick:{p['id']}",
-        )])
-    btns.append([InlineKeyboardButton("❌ 取消", callback_data="qo_cancel")])
-    await update.message.reply_text(
-        f"找到 {len(hits)} 个匹配「{label}」的商品，请选择：",
-        reply_markup=InlineKeyboardMarkup(btns),
-    )
+    kb = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ 确认下单", callback_data="qo_ok"),
+        InlineKeyboardButton("❌ 取消", callback_data="qo_cancel"),
+    ]])
+    await update.message.reply_text(text_out, reply_markup=kb)
     return True
 
 
@@ -2537,40 +2630,69 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(text_out, reply_markup=kb)
         return
     if data == "qo_ok":
-        flavor = qo.get("flavor", "")
-        ok, result = place_order(uid, qo.get("pid"), qo.get("qty"), qo.get("shipping", ""), flavor)
+        resolved = qo.get("resolved")
+        shipping = qo.get("shipping", "")
+        # 兼容旧格式（单商品 pid/qty）
+        if not resolved and qo.get("pid"):
+            p = get_product(qo["pid"])
+            resolved = [{
+                "pid": qo["pid"], "name": p["name"], "spec": p["spec"],
+                "category": p["category"], "price": p["price"],
+                "qty": qo["qty"], "flavor": qo.get("flavor", ""),
+            }]
+
+        ok, result = place_order_multi(uid, resolved, shipping)
         if not ok:
-            await q.edit_message_text(f"下单失败：{result}\n请重新下单或先充值。")
+            msg = result.get("error", "未知错误") if isinstance(result, dict) else str(result)
+            await q.edit_message_text(f"下单失败：{msg}\n请重新下单或先充值。")
             return
-        oid = result
-        p = get_product(qo["pid"])
-        total = qo.get("total", 0)
+
+        oid = result["oid"]
+        total = result["total"]
+        items = result["items"]
         context.user_data.pop("qo", None)
-        flavor_line = f"\n🍓 口味：{flavor}" if flavor else ""
+
+        # 客户成功消息
+        item_lines = []
+        for it in items:
+            fl = f"（{it['flavor']}）" if it.get("flavor") else ""
+            item_lines.append(f"  • {it['name']} x {it['qty']}{fl}")
         await q.edit_message_text(
             f"✅ 下单成功！订单号 #{oid}\n"
-            f"商品：{p['name']} x {qo['qty']}{('｜口味：' + flavor) if flavor else ''}\n"
-            f"合计 {total:.2f} RMB 已从余额扣除。\n"
+            + "\n".join(item_lines)
+            + f"\n合计 {total:.2f} RMB 已从余额扣除。\n"
             "我们会尽快为你发货，订单状态可联系客服查询。\n\n"
             + ORDER_REMINDER
         )
+
         uname = update.effective_user.username or update.effective_user.first_name
+        flavor_line_all = "".join(
+            f"\n🍓 {it['name']}｜口味：{it['flavor']}" for it in items if it.get("flavor")
+        )
+        item_summary = "\n".join(
+            f"  • {it['name']} x {it['qty']}" for it in items
+        )
         await notify_admins(
             context,
             f"🛒 新订单 #{oid}（快捷下单）\n用户：{uname}（{uid}）\n"
-            f"商品：{p['name']} x {qo['qty']}{flavor_line}\n"
-            f"合计：{total:.2f} RMB\n收货信息：{qo['shipping']}\n"
+            f"商品：\n{item_summary}{flavor_line_all}\n"
+            f"合计：{total:.2f} RMB\n收货信息：{shipping}\n"
             f"处理：/ship {oid} 单号（发货）",
         )
-        spec = f" {p.get('spec')}" if p.get("spec") else ""
+        group_items = "\n".join(
+            f"    • {it.get('category','')}｜{it['name']}"
+            + (f" {it.get('spec','')}" if it.get("spec") else "")
+            + (f"（{it['flavor']}）" if it.get("flavor") else "")
+            + f" x {it['qty']}"
+            for it in items
+        )
         await send_to_order_group(
             context,
             f"🛒 新订单 #{oid}\n"
             f"👤 客户：{uname}（{uid}）\n"
-            f"📦 商品：{p.get('category', '')}｜{p['name']}{spec}{flavor_line}\n"
-            f"🔢 数量：{qo['qty']} 件\n"
+            f"📦 商品：\n{group_items}\n"
             f"💰 合计：{total:.2f} RMB（已从余额扣除）\n"
-            f"📍 收货信息：\n{qo['shipping']}\n"
+            f"📍 收货信息：\n{shipping}\n"
             f"🕒 下单时间：{now_cn()}\n"
             f"🚚 发货后标记：/ship {oid} 快递单号",
         )
