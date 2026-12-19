@@ -1190,7 +1190,8 @@ M_CONTACT = "📞 联系客服"
 M_RECHARGE = "💵 充值"
 M_ORDER = "🛒 快捷下单"
 M_QR = "🔍 查件二维码"
-MENU_LABELS = {M_PRICE, M_STOCK, M_CONTACT, M_RECHARGE, M_ORDER, M_QR}
+M_BALANCE = "💳 我的积分"
+MENU_LABELS = {M_PRICE, M_STOCK, M_CONTACT, M_RECHARGE, M_ORDER, M_QR, M_BALANCE}
 
 
 def is_admin(uid: int) -> bool:
@@ -1199,7 +1200,7 @@ def is_admin(uid: int) -> bool:
 
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
-        [[M_PRICE, M_STOCK], [M_RECHARGE, M_ORDER], [M_QR, M_CONTACT]],
+        [[M_PRICE, M_STOCK], [M_RECHARGE, M_ORDER], [M_QR, M_CONTACT], [M_BALANCE]],
         resize_keyboard=True,
     )
 
@@ -1326,10 +1327,20 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def balance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    ensure_user(update.effective_user.id, update.effective_user.username or "")
-    bal = get_balance(update.effective_user.id)
+    await show_my_balance(update)
+
+
+async def show_my_balance(update: Update):
+    """客人查看自己的积分/余额（1 积分 = 1 RMB）。"""
+    uid = update.effective_user.id
+    ensure_user(uid, update.effective_user.username or "")
+    bal = get_balance(uid)
     await update.message.reply_text(
-        f"你的余额：{bal:.2f} RMB", reply_markup=main_menu()
+        f"💳 我的积分\n\n"
+        f"当前积分：{bal:.2f}\n"
+        f"可用余额：{bal:.2f} RMB\n\n"
+        "（1 积分 = 1 RMB，可用于下单抵扣）",
+        reply_markup=main_menu(),
     )
 
 
@@ -1376,6 +1387,8 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("📋 点击复制客服号", callback_data="cs_copy")
         ]])
         await update.message.reply_text(CUSTOMER_SERVICE_TEXT, reply_markup=contact_kb)
+    elif text == M_BALANCE:
+        await show_my_balance(update)
     elif text == M_QR:
         await show_qr_menu(update)
     else:
