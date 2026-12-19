@@ -1629,18 +1629,24 @@ CHANNEL_POST_IDS = {
 }
 
 
-def _channel_post_url(cat):
-    """仓库对应的频道帖子链接。墨白仓一仓/山禾一仓 等子仓归到主仓。"""
+def _channel_post_id(cat):
+    """仓库对应的频道消息 ID。墨白仓一仓/山禾一仓 等子仓归到主仓。"""
     pid = CHANNEL_POST_IDS.get(cat)
-    if not pid:
-        base = cat
-        for suffix in ("一仓", "二仓", "三仓", "四仓"):
-            if base.endswith(suffix):
-                base = base[:-len(suffix)]
-                if not base.endswith("仓"):
-                    base += "仓"
-                break
-        pid = CHANNEL_POST_IDS.get(base)
+    if pid:
+        return pid
+    base = cat
+    for suffix in ("一仓", "二仓", "三仓", "四仓"):
+        if base.endswith(suffix):
+            base = base[:-len(suffix)]
+            if not base.endswith("仓"):
+                base += "仓"
+            break
+    return CHANNEL_POST_IDS.get(base)
+
+
+def _channel_post_url(cat):
+    """仓库对应的频道帖子链接。"""
+    pid = _channel_post_id(cat)
     if not pid:
         return None
     return f"https://t.me/{CHANNEL_USERNAME.lstrip('@')}/{pid}"
@@ -1983,12 +1989,7 @@ def stock_warehouse_menu():
     buttons = []
     row = []
     for cat in cats:
-        url = _channel_post_url(cat)
-        if url:
-            button = InlineKeyboardButton(f"🔗 {cat}", url=url)
-        else:
-            button = InlineKeyboardButton(cat, callback_data=f"stk_{cat}")
-        row.append(button)
+        row.append(InlineKeyboardButton(cat, callback_data=f"stk_{cat}"))
         if len(row) == 2:
             buttons.append(row)
             row = []
@@ -1998,14 +1999,14 @@ def stock_warehouse_menu():
 
 
 async def show_stock(update: Update):
-    """点「实时库存」：选仓库后直接跳转该仓库频道库存消息。"""
+    """点「实时库存」：选仓库后只发该仓库频道库存原图。"""
     products = get_products(active_only=True)
     if not products:
         await msg(update).reply_text("暂时没有商品库存信息。", reply_markup=main_menu())
         return
     cats = list(_group_products(products).keys())
     await msg(update).reply_text(
-        f"📦 请选择仓库，点击后直接跳转该仓库最新库存消息（共 {len(cats)} 个仓库）：",
+        f"📦 请选择仓库，点击后发送该仓库最新库存图片（共 {len(cats)} 个仓库）：",
         reply_markup=stock_warehouse_menu(),
     )
 
@@ -2033,16 +2034,27 @@ async def stock_warehouse_callback(update: Update, context: ContextTypes.DEFAULT
         await context.bot.send_photo(chat_id, photo=fid, caption=cap, reply_markup=main_menu())
         return
 
-    # 该仓库有频道原图则直接发原图，否则用生成的库存图
+    # 优先从频道消息直接复制原图：只发图片，不发说明文字和菜单。
+    pid = _channel_post_id(cat)
+    if pid:
+        try:
+            await context.bot.copy_message(
+                chat_id=chat_id,
+                from_chat_id=f"@{CHANNEL_USERNAME}",
+                message_id=pid,
+                caption="",
+            )
+            return
+        except Exception as exc:
+            logger.warning("复制频道库存原图失败(%s): %s", cat, exc)
+
+    # 兜底：使用机器人已保存的频道原图，仍然只发图片。
     saved = get_meta(f"stock_image_{cat}")
     if saved:
-        await context.bot.send_photo(
-            chat_id, photo=saved,
-            caption=f"📦 【{cat}】频道库存原图（{get_meta(f'stock_image_at_{cat}') or get_meta('channel_stock_at') or '最近更新'}）",
-            reply_markup=main_menu(),
-        )
+        await context.bot.send_photo(chat_id, photo=saved)
         return
 
+    # 都没有时才生成图片，避免客人收不到任何图片。
     products = get_products(active_only=True)
     items = [p for p in products if p["category"] == cat]
     if not items:
@@ -2055,14 +2067,7 @@ async def stock_warehouse_callback(update: Update, context: ContextTypes.DEFAULT
         logger.exception("生成库存图片失败: %s", exc)
         await context.bot.send_message(chat_id, "库存图片生成失败，请稍后再试或联系客服。", reply_markup=main_menu())
         return
-    ok_n = sum(1 for p in items if p["stock"] > 0)
-    caption = (
-        f"📦 【{cat}】实时库存\n"
-        f"共 {len(items)} 种 · 有货 {ok_n} · 缺货 {len(items) - ok_n}\n"
-        + (f"最近同步：{synced}\n" if synced else "")
-        + "点击「🛒 立即下单」开始选购。"
-    )
-    await context.bot.send_photo(chat_id, photo=photo, caption=caption, reply_markup=main_menu())
+    await context.bot.send_photo(chat_id, photo=photo)
 
 
 # ============================================================
