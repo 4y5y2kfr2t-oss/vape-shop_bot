@@ -2533,13 +2533,6 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"✅ 订单 #{oid} 已提交成功！\n商品：{o['product']['name']} x {o['qty']}\n"
         f"合计：{o['total']:.2f} RMB\n收货信息：{o['shipping']}",
     )
-    await notify_admins(
-        context,
-        f"🛒 新订单 #{oid}\n用户：{uname}\n"
-        f"商品：{o['product']['name']} x {o['qty']}\n"
-        f"合计：{o['total']:.2f} RMB\n收货信息：{o['shipping']}\n"
-        f"处理：/ship {oid} 单号（发货）或回复此消息用面板操作",
-    )
     spec = f" {o['product'].get('spec')}" if o['product'].get("spec") else ""
     copy_info = (
         f"📦 商品：{o['product'].get('category', '')}｜{o['product']['name']}{spec}\n"
@@ -2988,13 +2981,6 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         item_summary = "\n".join(
             f"  • {it['name']} x {it['qty']}" for it in items
-        )
-        await notify_admins(
-            context,
-            f"🛒 新订单 #{oid}（快捷下单）\n用户：{uname}\n"
-            f"商品：\n{item_summary}{flavor_line_all}\n"
-            f"{fee_line}合计：{total:.2f} RMB\n收货信息：{shipping}\n"
-            f"处理：/ship {oid} 单号（发货）",
         )
         # 群里优先原样展示客人发送的下单文本；没有原文时（如旧格式）回退到整理格式
         raw = (qo.get("raw") or "").strip()
