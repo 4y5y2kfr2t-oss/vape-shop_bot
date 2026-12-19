@@ -1361,7 +1361,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "5. 余额不足时会提示先充值。\n\n"
         "查询自己的订单：/myorders\n"
         "查看自己的数字 ID：/id\n\n"
-        "管理员命令：/admin /addproduct /addbalance /setban /setremote /setlimit /shiprules /import /stock /price /orders /ship /recharges /lowstock /setqr /delqr /setordergroup\n"
+        "管理员命令：/admin /addproduct /addbalance /getbalance /setban /setremote /setlimit /shiprules /import /stock /price /orders /ship /recharges /lowstock /setqr /delqr /setordergroup\n"
         "取消当前操作：/cancel"
     )
     await update.message.reply_text(text, reply_markup=main_menu())
@@ -3253,6 +3253,41 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
 
+async def getbalance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """管理员查积分：/getbalance @用户名 或 /getbalance 数字ID；不带参数列出全部。"""
+    if not is_admin(update.effective_user.id):
+        return
+    parts = update.message.text.split(None, 1)
+    if len(parts) < 2 or not parts[1].strip():
+        with _conn() as c:
+            rows = c.execute(
+                "SELECT user_id, username, balance FROM users ORDER BY balance DESC"
+            ).fetchall()
+        if not rows:
+            await update.message.reply_text("还没有任何用户记录。")
+            return
+        lines = ["💳 全体用户积分（按积分从高到低）：", ""]
+        for r in rows:
+            name = f"@{r['username']}" if r["username"] else "（无用户名）"
+            lines.append(f"{name}（{r['user_id']}）：{r['balance']:.2f}")
+        await reply_long(update, "\n".join(lines))
+        return
+    ref = parts[1].strip()
+    uid, err = await resolve_user_ref(ref, context)
+    if err:
+        await update.message.reply_text(f"❌ {err}")
+        return
+    u = get_user(uid)
+    if not u:
+        await update.message.reply_text(f"该用户（{uid}）还没有记录，积分为 0。")
+        return
+    name = f"@{u['username']}" if u.get("username") else "（无用户名）"
+    await update.message.reply_text(
+        f"💳 用户积分\n\n{name}（{uid}）\n"
+        f"当前积分：{u['balance']:.2f}\n可用余额：{u['balance']:.2f} RMB"
+    )
+
+
 async def addbalance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """管理员给用户添加/扣减积分：/addbalance 用户名或用户ID 金额 [备注]"""
     if not is_admin(update.effective_user.id):
@@ -3591,6 +3626,7 @@ def build_app() -> Application:
     app.add_handler(CommandHandler("admin", admin_cmd))
     app.add_handler(CommandHandler("addproduct", addproduct_cmd))
     app.add_handler(CommandHandler("addbalance", addbalance_cmd))
+    app.add_handler(CommandHandler("getbalance", getbalance_cmd))
     app.add_handler(CommandHandler("setban", setban_cmd))
     app.add_handler(CommandHandler("setremote", setremote_cmd))
     app.add_handler(CommandHandler("setlimit", setlimit_cmd))
