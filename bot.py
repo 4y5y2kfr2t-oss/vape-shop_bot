@@ -62,7 +62,7 @@ LOW_STOCK_THRESHOLD = int(os.getenv("LOW_STOCK_THRESHOLD", "5"))
 DB_PATH = os.getenv("DB_PATH", "shop.db")
 
 AUTO_SYNC_CHANNEL = _env_bool("AUTO_SYNC_CHANNEL", True)
-CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "").strip()
+CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "xiaoxiaoUUUUU").strip().lstrip("@") or "xiaoxiaoUUUUU"
 ORDER_GROUP_CHAT_ID = os.getenv("ORDER_GROUP_CHAT_ID", "").strip()
 
 # 你的真实仓库清单（频道里发的仓库标题）。机器人按这些名字归类商品。
@@ -1980,10 +1980,15 @@ def render_stock_image(cat, items, synced=""):
 
 def stock_warehouse_menu():
     cats = list(_group_products(get_products(active_only=True)).keys())
-    buttons = [[InlineKeyboardButton("📋 频道库存原图", callback_data="stk_CHANNEL")]]
+    buttons = []
     row = []
     for cat in cats:
-        row.append(InlineKeyboardButton(cat, callback_data=f"stk_{cat}"))
+        url = _channel_post_url(cat)
+        if url:
+            button = InlineKeyboardButton(f"🔗 {cat}", url=url)
+        else:
+            button = InlineKeyboardButton(cat, callback_data=f"stk_{cat}")
+        row.append(button)
         if len(row) == 2:
             buttons.append(row)
             row = []
@@ -1993,14 +1998,14 @@ def stock_warehouse_menu():
 
 
 async def show_stock(update: Update):
-    """点「实时库存」：先选仓库，再发该仓库的库存图片。"""
+    """点「实时库存」：选仓库后直接跳转该仓库频道库存消息。"""
     products = get_products(active_only=True)
     if not products:
         await msg(update).reply_text("暂时没有商品库存信息。", reply_markup=main_menu())
         return
     cats = list(_group_products(products).keys())
     await msg(update).reply_text(
-        f"📦 请选择仓库查看实时库存图片（共 {len(cats)} 个仓库）：",
+        f"📦 请选择仓库，点击后直接跳转该仓库最新库存消息（共 {len(cats)} 个仓库）：",
         reply_markup=stock_warehouse_menu(),
     )
 
