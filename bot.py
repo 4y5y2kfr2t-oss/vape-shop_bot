@@ -2869,6 +2869,7 @@ async def quick_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> boo
     context.user_data["qo"] = {
         "shipping": shipping, "total": total, "resolved": resolved,
         "shipping_fee": ship_fee, "multi": len(resolved) > 1,
+        "raw": (text or "").strip(),  # 客人原始下单文本，发群时原样展示
     }
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ 确认下单", callback_data="qo_ok"),
@@ -2973,20 +2974,25 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{fee_line}合计：{total:.2f} RMB\n收货信息：{shipping}\n"
             f"处理：/ship {oid} 单号（发货）",
         )
-        group_items = "\n".join(
-            f"    • {it.get('category','')}｜{it['name']}"
-            + (f" {it.get('spec','')}" if it.get("spec") else "")
-            + (f"（{it['flavor']}）" if it.get("flavor") else "")
-            + f" x {it['qty']}"
-            for it in items
-        )
+        # 群里优先原样展示客人发送的下单文本；没有原文时（如旧格式）回退到整理格式
+        raw = (qo.get("raw") or "").strip()
+        if raw:
+            group_body = raw
+        else:
+            group_items = "\n".join(
+                f"    • {it.get('category','')}｜{it['name']}"
+                + (f" {it.get('spec','')}" if it.get("spec") else "")
+                + (f"（{it['flavor']}）" if it.get("flavor") else "")
+                + f" x {it['qty']}"
+                for it in items
+            )
+            group_body = f"📍 收货信息：\n{shipping}\n📦 商品：\n{group_items}"
         await send_to_order_group(
             context,
             f"🛒 新订单 #{oid}\n"
-            f"👤 客户：{uname}\n"
-            f"📦 商品：\n{group_items}\n"
+            f"👤 客户：{uname}\n\n"
+            f"{group_body}\n\n"
             f"{fee_line}💰 合计：{total:.2f} RMB（已从余额扣除）\n"
-            f"📍 收货信息：\n{shipping}\n"
             f"🕒 下单时间：{now_cn()}\n"
             f"🚚 发货后标记：/ship {oid} 快递单号",
         )
