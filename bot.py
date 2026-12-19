@@ -44,8 +44,14 @@ def parse_quantity(value, maximum=10000):
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_IDS = _parse_ids(os.getenv("ADMIN_IDS", ""))
 CUSTOMER_SERVICE_TEXT = os.getenv(
-    "CUSTOMER_SERVICE_TEXT", "📞 客服联系方式\n\n请通过店铺公示的客服渠道联系我们。"
+    "CUSTOMER_SERVICE_TEXT",
+    "📞 客服联系方式\n\n"
+    "Telegram：@xiaous888\n"
+    "服务时间：09:00 - 22:00\n\n"
+    "下单/充值遇到问题，请把订单号或充值单号发给客服。",
 )
+# 点「复制客服号」按钮时单独发出的纯文本（便于长按复制）
+CUSTOMER_SERVICE_COPY = os.getenv("CUSTOMER_SERVICE_COPY", "@xiaous888")
 ORDER_REMINDER = os.getenv(
     "ORDER_REMINDER",
     "⚠️ 下单前请确认商品、数量和收货信息；如有疑问请先联系客服。",
@@ -1366,7 +1372,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif text == M_STOCK:
         await show_stock(update)
     elif text == M_CONTACT:
-        await update.message.reply_text(CUSTOMER_SERVICE_TEXT, reply_markup=main_menu())
+        contact_kb = InlineKeyboardMarkup([[
+            InlineKeyboardButton("📋 点击复制客服号", callback_data="cs_copy")
+        ]])
+        await update.message.reply_text(CUSTOMER_SERVICE_TEXT, reply_markup=contact_kb)
     elif text == M_QR:
         await show_qr_menu(update)
     else:
@@ -1822,6 +1831,20 @@ async def show_qr_menu(update: Update):
     await msg(update).reply_text(
         "🔍 请选择仓库，查看该仓库的查件二维码：",
         reply_markup=qr_warehouse_menu(),
+    )
+
+
+async def cs_copy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """点「复制客服号」：单独发一条纯文本客服号，客人长按即可复制。"""
+    q = update.callback_query
+    await q.answer()
+    chat_id = q.message.chat_id
+    # 用代码块包裹，避免 Telegram 把 @用户名 渲染成可点击跳转，方便长按全选复制
+    await context.bot.send_message(
+        chat_id,
+        f"👇 长按复制客服号：\n`{CUSTOMER_SERVICE_COPY}`",
+        parse_mode="Markdown",
+        reply_markup=main_menu(),
     )
 
 
@@ -3504,6 +3527,8 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(quick_order_cb, pattern=r"^qo_"))
     # 查件二维码：按仓库显示二维码
     app.add_handler(CallbackQueryHandler(qr_callback, pattern=r"^qr_"))
+    # 联系客服：点按钮复制客服号
+    app.add_handler(CallbackQueryHandler(cs_copy_callback, pattern=r"^cs_copy$"))
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("id", id_cmd))
