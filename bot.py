@@ -1176,7 +1176,7 @@ import re
 from datetime import datetime, timedelta
 
 from telegram import (Update, InlineKeyboardButton, InlineKeyboardMarkup,
-                      ReplyKeyboardMarkup)
+                      ReplyKeyboardMarkup, CopyTextButton)
 from telegram.ext import (Application, ApplicationBuilder, CommandHandler,
                           CallbackQueryHandler, ChatMemberHandler,
                           MessageHandler, ConversationHandler, ContextTypes,
@@ -1239,8 +1239,23 @@ def get_order_group_id():
     return gid or None
 
 
-async def send_to_order_group(context: ContextTypes.DEFAULT_TYPE, text: str) -> bool:
-    """把订单消息发到下单群。未绑定或发送失败返回 False，并提醒管理员。"""
+def order_copy_markup(copy_text: str):
+    """给订单消息加一个「点击复制收货信息」按钮，一键复制整段文字。"""
+    copy_text = (copy_text or "").strip()
+    if not copy_text:
+        return None
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            "📋 点击复制收货信息",
+            copy_text=CopyTextButton(copy_text),
+        )
+    ]])
+
+
+async def send_to_order_group(context: ContextTypes.DEFAULT_TYPE, text: str,
+                              copy_text: str = "") -> bool:
+    """把订单消息发到下单群。未绑定或发送失败返回 False，并提醒管理员。
+    copy_text 非空时，消息底部附一个「点击复制收货信息」按钮。"""
     gid = get_order_group_id()
     if not gid:
         logger.warning("尚未绑定下单群，订单消息未转发")
@@ -1255,7 +1270,8 @@ async def send_to_order_group(context: ContextTypes.DEFAULT_TYPE, text: str) -> 
         return False
     try:
         chat_id = int(gid) if gid.lstrip("-").isdigit() else gid
-        await context.bot.send_message(chat_id, text)
+        markup = order_copy_markup(copy_text)
+        await context.bot.send_message(chat_id, text, reply_markup=markup)
         return True
     except Exception as exc:
         logger.warning("发送下单群失败: %s", exc)
@@ -2525,6 +2541,11 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"处理：/ship {oid} 单号（发货）或回复此消息用面板操作",
     )
     spec = f" {o['product'].get('spec')}" if o['product'].get("spec") else ""
+    copy_info = (
+        f"📦 商品：{o['product'].get('category', '')}｜{o['product']['name']}{spec}\n"
+        f"🔢 数量：{o['qty']} 件\n"
+        f"📍 收货信息：\n{o['shipping']}"
+    )
     await send_to_order_group(
         context,
         f"🛒 新订单 #{oid}\n"
@@ -2535,6 +2556,7 @@ async def order_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"📍 收货信息：\n{o['shipping']}\n"
         f"🕒 下单时间：{now_cn()}\n"
         f"🚚 发货后标记：/ship {oid} 快递单号",
+        copy_text=copy_info,
     )
     low = low_stock(LOW_STOCK_THRESHOLD)
     if low:
@@ -2995,6 +3017,7 @@ async def quick_order_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{fee_line}💰 合计：{total:.2f} RMB（已从余额扣除）\n"
             f"🕒 下单时间：{now_cn()}\n"
             f"🚚 发货后标记：/ship {oid} 快递单号",
+            copy_text=group_body,
         )
         low = low_stock(LOW_STOCK_THRESHOLD)
         if low:
